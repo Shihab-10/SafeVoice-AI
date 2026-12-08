@@ -7,7 +7,7 @@ import { Mic, MicOff, Copy, Share2,
   Home, LifeBuoy, LockKeyhole, LogOut, Map, MapPin, Menu, MessageCircle, Navigation,
   Plus, Route, Send, Settings, Shield, ShieldAlert, ShieldCheck, Sparkles, UserRound,
   Users, X, Zap, CalendarDays, UploadCloud, Search, SlidersHorizontal, AlertTriangle,
-  CheckCheck, Globe2, ExternalLink, MoreHorizontal, Eye, EyeOff, Building2, LocateFixed, Mail, PhoneCall, RefreshCw,
+  CheckCheck, Globe2, ExternalLink, MoreHorizontal, Eye, EyeOff, Building2, LocateFixed, Mail, PhoneCall, RefreshCw, Info,
 } from 'lucide-react';
 import { Link, NavLink, Navigate, Route as RouterRoute, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { apiRequest } from './lib/api';
@@ -1838,83 +1838,25 @@ function LandingPage() {
         <footer className="svgl-footer"><span>© {new Date().getFullYear()} SafeVoice AI</span><span>Your safety, our priority.</span></footer>
       </div>
     </motion.main>
-  );
-}
-
-// SAFEVOICE_SESSION_EVALUATION_V2
-// Never bundle an administrator password. Explicit preparation, same-tab only, HTTPS or localhost.
-function AdminEvaluation({ onFill }: { onFill: (value: string) => void }) {
-  const available = window.isSecureContext;
-  const storageKey = 'safevoice.sessionEvaluation.v2';
-  const [saved, setSaved] = useState(() => {
-    if (!available) return '';
-    try {
-      const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
-      if (data && typeof data.password === 'string' && data.expires > Date.now()) return data.password as string;
-      sessionStorage.removeItem(storageKey);
-    } catch { /* storage may be unavailable */ }
-    return '';
-  });
-  const [draft, setDraft] = useState('');
-  const [open, setOpen] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  useEffect(() => {
-    if (!available || !saved) return;
-    const timer = window.setInterval(() => {
-      try {
-        const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
-        if (!data || data.expires <= Date.now()) {
-          sessionStorage.removeItem(storageKey);
-          setSaved('');
-          setFeedback('Evaluation access expired. Set it up again.');
-        }
-      } catch { setSaved(''); }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [available, saved]);
-  if (!available) return <small>Password preparation requires a secure HTTPS connection.</small>;
-  const save = () => {
-    if (draft.length < 8 || draft.length > 128) { setFeedback('Enter your current admin password (8–128 characters).'); return; }
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ password: draft, expires: Date.now() + 2 * 60 * 60 * 1000 }));
-      setSaved(draft); setDraft(''); setOpen(false); setFeedback('Evaluation card ready for this tab.');
-    } catch { setFeedback('Browser session storage is unavailable. Please sign in manually.'); }
-  };
-  const clear = () => {
-    try { sessionStorage.removeItem(storageKey); } catch { /* ignore */ }
-    setSaved(''); setDraft(''); setOpen(false); setFeedback('Evaluation password cleared.');
-  };
-  const copyPassword = async () => {
-    try { await navigator.clipboard.writeText(saved); setFeedback('Password copied.'); }
-    catch { setFeedback('Clipboard unavailable. Use Fill password or select the text.'); }
-  };
-  return <div className="sv-evaluation-card">
-    <div className="sv-evaluation-top"><span><LockKeyhole size={16}/> Classroom evaluation</span><span className="sv-evaluation-tag">This tab only</span></div>
-    {saved ? <>
-      <div className="sv-evaluation-password"><div><span>Admin password</span><strong>{saved}</strong></div><button type="button" onClick={() => void copyPassword()}><Copy size={15}/> Copy</button></div>
-      <div className="sv-evaluation-actions"><button type="button" onClick={() => { onFill(saved); setFeedback('Password filled. Select Sign in to continue.'); }}>Fill password <ArrowRight size={15}/></button><button type="button" onClick={clear}>Clear</button></div>
-      <small>Visible in this browser tab for up to 2 hours. Clear after evaluation.</small>
-    </> : <>
-      <small>Prepare a copyable password for classroom evaluation in this browser tab. It is not published to other visitors.</small>
-      {!open ? <button type="button" className="sv-evaluation-setup" onClick={() => { setOpen(true); setFeedback(''); }}>Prepare evaluation <ArrowRight size={15}/></button> : <div className="sv-evaluation-editor"><label htmlFor="sv-evaluation-secret">Current admin password</label><input id="sv-evaluation-secret" type="password" value={draft} onChange={e => setDraft(e.target.value)} autoComplete="off" maxLength={128} placeholder="Enter password privately"/><div className="sv-evaluation-actions"><button type="button" onClick={save}>Show for evaluation</button><button type="button" onClick={() => { setOpen(false); setDraft(''); setFeedback(''); }}>Cancel</button></div></div>}
-    </>}
-    {feedback && <span className="sv-evaluation-feedback" role="status">{feedback}</span>}
-  </div>;
-}
+  // Public demo credentials: intentionally visible and copyable for classroom evaluation.
+// Do not use this shared demo account with real or private user data.
+const DEMO_ADMIN_USERNAME = 'Sadia Tabassum Raisa';
+const DEMO_ADMIN_PASSWORD = '1234567890123';
 
 function AdminLoginPage({ onLogin, busy, error }: { onLogin: (username: string, password: string) => Promise<void>; busy: boolean; error: string }) {
-  const [username, setUsername] = useState('Sadia Tabassum Raisa');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState(DEMO_ADMIN_USERNAME);
+  const [password, setPassword] = useState(DEMO_ADMIN_PASSWORD);
   const [visible, setVisible] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'username' | 'password' | null>(null);
   const submit = (event: FormEvent) => { event.preventDefault(); void onLogin(username.trim(), password); };
-  const copyUsername = async () => {
+  const copyCredential = async (kind: 'username' | 'password') => {
+    const value = kind === 'username' ? DEMO_ADMIN_USERNAME : DEMO_ADMIN_PASSWORD;
     try {
-      await navigator.clipboard.writeText(username);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 1800);
     } catch {
-      setCopied(false);
+      setCopied(null);
     }
   };
   return (
@@ -1924,35 +1866,45 @@ function AdminLoginPage({ onLogin, busy, error }: { onLogin: (username: string, 
         <section className="sv-auth-story">
           <div className="sv-auth-story-orbit"/>
           <span className="sv-auth-story-icon"><ShieldCheck size={34}/></span>
-          <span className="sv-auth-kicker">PRIVATE ADMINISTRATION</span>
+          <span className="sv-auth-kicker">DEMO ADMINISTRATION</span>
           <h1>Lead with care.<br/><em>Protect with purpose.</em></h1>
-          <p>Manage the SafeVoice safety space with responsible access, clear oversight and privacy at every step.</p>
-          <div className="sv-auth-story-foot"><LockKeyhole size={15}/> Secure administrator access</div>
+          <p>Explore the SafeVoice administration dashboard with the shared classroom demo account.</p>
+          <div className="sv-auth-story-foot"><LockKeyhole size={15}/> SafeVoice demo access</div>
         </section>
         <section className="sv-auth-card">
           <span className="sv-auth-card-icon"><ShieldCheck size={22}/></span>
           <span className="sv-auth-kicker">ADMIN PORTAL</span>
           <h2>Welcome back.</h2>
-          <p>Sign in to your SafeVoice administration space.</p>
+          <p>Copy the demo credentials below, or sign in directly.</p>
           <div className="sv-credential-card">
-            <div className="sv-credential-heading"><span><UserRound size={15}/> Administrator username</span><button type="button" onClick={() => void copyUsername()}><Copy size={13}/>{copied ? 'Copied' : 'Copy'}</button></div>
-            <strong>{username}</strong>
-            <AdminEvaluation onFill={setPassword}/>
+            <div className="sv-credential-heading"><span><LockKeyhole size={15}/> Shared demo credentials</span><span className="sv-demo-tag">DEMO ACCESS</span></div>
+            <div className="sv-credential-row">
+              <div><span>Administrator username</span><strong>{DEMO_ADMIN_USERNAME}</strong></div>
+              <button type="button" onClick={() => void copyCredential('username')}><Copy size={13}/>{copied === 'username' ? 'Copied' : 'Copy'}</button>
+            </div>
+            <div className="sv-credential-row">
+              <div><span>Administrator password</span><strong>{DEMO_ADMIN_PASSWORD}</strong></div>
+              <button type="button" onClick={() => void copyCredential('password')}><Copy size={13}/>{copied === 'password' ? 'Copied' : 'Copy'}</button>
+            </div>
+            <small>Shared demo login for classroom evaluation. Use sample data only.</small>
           </div>
           <form onSubmit={submit} className="sv-auth-form">
             <label htmlFor="sv-admin-username">Username</label>
             <input id="sv-admin-username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" minLength={3} maxLength={80} required/>
             <label htmlFor="sv-admin-password">Password</label>
-            <div className="sv-auth-password"><input id="sv-admin-password" type={visible ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your private password" autoComplete="current-password" minLength={8} maxLength={128} required/><button type="button" onClick={() => setVisible((value) => !value)} aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div>
+            <div className="sv-auth-password"><input id="sv-admin-password" type={visible ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Demo password" autoComplete="current-password" minLength={8} maxLength={128} required/><button type="button" onClick={() => setVisible((value) => !value)} aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div>
             {error && <div className="sv-auth-error" role="alert">{error}</div>}
             <button className="sv-auth-submit" type="submit" disabled={busy}>{busy ? 'Verifying access…' : 'Sign in to Admin Portal'} {!busy && <ArrowRight size={17}/>}</button>
           </form>
-          <div className="sv-auth-secure-note"><LockKeyhole size={14}/> Passwords are hashed on the server.</div>
+          <div className="sv-auth-secure-note"><Info size={14}/> Public demo account · Do not enter real personal data</div>
         </section>
       </div>
-      <div className="sv-auth-bottom">SafeVoice AI <span>•</span> Private administration</div>
+      <div className="sv-auth-bottom">SafeVoice AI <span>•</span> Demo administration</div>
     </motion.main>
   );
+}
+
+);
 }
 
 function AdminPasswordPage({ busy, onSubmit }: { busy: boolean; onSubmit: (currentPassword: string, newPassword: string) => Promise<void> }) {

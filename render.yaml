@@ -1,11 +1,12 @@
-# Optional: create this service only if you accept the paid persistent disk plan.
+# One Render Web Service for the React frontend and Express API.
+# Starter + persistent disk are paid resources; review Render pricing before deploying.
 services:
   - type: web
-    name: safevoice-ai-api
+    name: safevoice-ai
     runtime: node
     plan: starter
     numInstances: 1
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
     startCommand: npm start
     healthCheckPath: /health
     disk:
@@ -25,8 +26,10 @@ services:
         value: /var/data/uploads
       - key: COOKIE_SAME_SITE
         value: lax
-      - key: CLIENT_ORIGIN
-        sync: false
+      - key: SAFETY_MONITOR_INTERVAL_MS
+        value: 15000
+      - key: CHECKIN_GRACE_MINUTES
+        value: 5
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

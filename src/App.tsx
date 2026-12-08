@@ -1904,8 +1904,6 @@ function AdminLoginPage({ onLogin, busy, error }: { onLogin: (username: string, 
   );
 }
 
-);
-}
 
 function AdminPasswordPage({ busy, onSubmit }: { busy: boolean; onSubmit: (currentPassword: string, newPassword: string) => Promise<void> }) {
   const [currentPassword, setCurrentPassword] = useState('');

@@ -1819,13 +1819,13 @@ function LandingPage() {
   );
 }
 
-// SAFEVOICE_LOCAL_EVALUATION_V1
-// Never bundle a real administrator password. Local development, same-tab only.
-function LocalAdminEvaluation({ onFill }: { onFill: (value: string) => void }) {
-  const local = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
-  const storageKey = 'safevoice.localEvaluation.v1';
+// SAFEVOICE_SESSION_EVALUATION_V2
+// Never bundle an administrator password. Explicit preparation, same-tab only, HTTPS or localhost.
+function AdminEvaluation({ onFill }: { onFill: (value: string) => void }) {
+  const available = window.isSecureContext;
+  const storageKey = 'safevoice.sessionEvaluation.v2';
   const [saved, setSaved] = useState(() => {
-    if (!local) return '';
+    if (!available) return '';
     try {
       const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
       if (data && typeof data.password === 'string' && data.expires > Date.now()) return data.password as string;
@@ -1837,7 +1837,7 @@ function LocalAdminEvaluation({ onFill }: { onFill: (value: string) => void }) {
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
   useEffect(() => {
-    if (!local || !saved) return;
+    if (!available || !saved) return;
     const timer = window.setInterval(() => {
       try {
         const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
@@ -1849,8 +1849,8 @@ function LocalAdminEvaluation({ onFill }: { onFill: (value: string) => void }) {
       } catch { setSaved(''); }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [local, saved]);
-  if (!local) return <small>Password is private and is not displayed on this sign-in page.</small>;
+  }, [available, saved]);
+  if (!available) return <small>Password preparation requires a secure HTTPS connection.</small>;
   const save = () => {
     if (draft.length < 8 || draft.length > 128) { setFeedback('Enter your current admin password (8–128 characters).'); return; }
     try {
@@ -1867,13 +1867,13 @@ function LocalAdminEvaluation({ onFill }: { onFill: (value: string) => void }) {
     catch { setFeedback('Clipboard unavailable. Use Fill password or select the text.'); }
   };
   return <div className="sv-evaluation-card">
-    <div className="sv-evaluation-top"><span><LockKeyhole size={16}/> Classroom evaluation</span><span className="sv-evaluation-tag">Local only</span></div>
+    <div className="sv-evaluation-top"><span><LockKeyhole size={16}/> Classroom evaluation</span><span className="sv-evaluation-tag">This tab only</span></div>
     {saved ? <>
       <div className="sv-evaluation-password"><div><span>Admin password</span><strong>{saved}</strong></div><button type="button" onClick={() => void copyPassword()}><Copy size={15}/> Copy</button></div>
       <div className="sv-evaluation-actions"><button type="button" onClick={() => { onFill(saved); setFeedback('Password filled. Select Sign in to continue.'); }}>Fill password <ArrowRight size={15}/></button><button type="button" onClick={clear}>Clear</button></div>
-      <small>Visible in this local browser tab for up to 2 hours. Clear after evaluation.</small>
+      <small>Visible in this browser tab for up to 2 hours. Clear after evaluation.</small>
     </> : <>
-      <small>Prepare a temporary copyable password for your teacher on this computer.</small>
+      <small>Prepare a copyable password for classroom evaluation in this browser tab. It is not published to other visitors.</small>
       {!open ? <button type="button" className="sv-evaluation-setup" onClick={() => { setOpen(true); setFeedback(''); }}>Prepare evaluation <ArrowRight size={15}/></button> : <div className="sv-evaluation-editor"><label htmlFor="sv-evaluation-secret">Current admin password</label><input id="sv-evaluation-secret" type="password" value={draft} onChange={e => setDraft(e.target.value)} autoComplete="off" maxLength={128} placeholder="Enter password privately"/><div className="sv-evaluation-actions"><button type="button" onClick={save}>Show for evaluation</button><button type="button" onClick={() => { setOpen(false); setDraft(''); setFeedback(''); }}>Cancel</button></div></div>}
     </>}
     {feedback && <span className="sv-evaluation-feedback" role="status">{feedback}</span>}
@@ -1915,7 +1915,7 @@ function AdminLoginPage({ onLogin, busy, error }: { onLogin: (username: string, 
           <div className="sv-credential-card">
             <div className="sv-credential-heading"><span><UserRound size={15}/> Administrator username</span><button type="button" onClick={() => void copyUsername()}><Copy size={13}/>{copied ? 'Copied' : 'Copy'}</button></div>
             <strong>{username}</strong>
-            <LocalAdminEvaluation onFill={setPassword}/>
+            <AdminEvaluation onFill={setPassword}/>
           </div>
           <form onSubmit={submit} className="sv-auth-form">
             <label htmlFor="sv-admin-username">Username</label>

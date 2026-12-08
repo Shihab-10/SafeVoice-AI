@@ -1306,6 +1306,7 @@ function GuidePage({ onAskGuide, onToast, userInitials }: { onAskGuide: (message
   const pendingGuide = useRef(false);
   const [streaming, setStreaming] = useState<{ id: number; text: string } | null>(null);
   const [isTyping, setIsTyping] = useState(false);
+  const [testingGemini, setTestingGemini] = useState(false);
   const streamIndex = useRef(0);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const prompts = language === 'en'
@@ -1364,6 +1365,27 @@ function GuidePage({ onAskGuide, onToast, userInitials }: { onAskGuide: (message
     }
   };
 
+  const testGeminiConnection = async () => {
+    if (testingGemini || isTyping) return;
+    setTestingGemini(true);
+    try {
+      const result = await apiRequest<{ answer: string; model?: string; fallbackUsed?: boolean }>('/guide/chat', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Reply with only the word READY.', language: 'en', history: [], consent: true }),
+      });
+      const modelLabel = result.model ? ` using ${result.model}` : '';
+      onToast(
+        language === 'bn' ? 'Gemini সংযোগ সফল' : 'Gemini connection successful',
+        result.fallbackUsed
+          ? (language === 'bn' ? `Fallback model${modelLabel} দিয়ে উত্তর এসেছে।` : `The fallback model responded${modelLabel}.`)
+          : (language === 'bn' ? `AI সংযোগ কাজ করছে${modelLabel}।` : `The AI service responded successfully${modelLabel}.`),
+      );
+    } catch (error) {
+      onToast(language === 'bn' ? 'Gemini সংযোগ ব্যর্থ' : 'Gemini connection failed', (error as Error).message);
+    } finally {
+      setTestingGemini(false);
+    }
+  };
   const startNewConversation = () => {
     if (isTyping) return;
     setMessages([]);
@@ -1377,7 +1399,7 @@ function GuidePage({ onAskGuide, onToast, userInitials }: { onAskGuide: (message
       eyebrow="A PRIVATE PLACE TO ASK"
       title="Guidance Assistant"
       subtitle="A calm space to understand your options and choose a next step."
-      action={<button className="language-toggle guide-language-toggle" disabled={isListening || isTyping} onClick={() => setLanguage(language === 'en' ? 'bn' : 'en')}><Globe2 size={16}/>{language === 'en' ? 'বাংলা' : 'English'}</button>}
+      action={<div className="guide-heading-actions"><button type="button" className="outline-button guide-test-connection" disabled={testingGemini || isTyping || isListening} onClick={() => void testGeminiConnection()} title="Sends a short synthetic test message to Gemini; it does not include your chat history.">{testingGemini ? (language === 'bn' ? 'পরীক্ষা হচ্ছে…' : 'Testing AI…') : (language === 'bn' ? 'AI পরীক্ষা' : 'Test AI connection')} <Activity size={15}/></button><button className="language-toggle guide-language-toggle" disabled={isListening || isTyping || testingGemini} onClick={() => setLanguage(language === 'en' ? 'bn' : 'en')}><Globe2 size={16}/>{language === 'en' ? 'বাংলা' : 'English'}</button></div>}
     />
 
     <div className="guide-layout guide-layout-v2">

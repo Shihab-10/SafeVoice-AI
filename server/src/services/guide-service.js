@@ -41,10 +41,24 @@ export async function generateGuide({ message, history = [], language = 'en', di
   }
   if (!response.ok) {
     const status = response.status;
-    if (status === 401 || status === 403 || status === 400) throw new GuideError(503, 'GUIDE_PROVIDER_CONFIGURATION', 'The AI provider rejected the request. Check the API key, model and project permissions using the local diagnostic.');
-    if (status === 404) throw new GuideError(503, 'GUIDE_MODEL_UNAVAILABLE', 'The configured AI model is unavailable to this project. Check the model in Google AI Studio.');
-    if (status === 429) throw new GuideError(429, 'GUIDE_QUOTA', 'The AI usage limit has been reached. Try again later or check the project quota.');
-    throw new GuideError(502, 'GUIDE_PROVIDER_ERROR', 'The AI provider is temporarily unavailable. Please try again.');
+    const providerPayload = await response.json().catch(() => null);
+    const providerStatus = String(providerPayload?.error?.status || 'UNKNOWN').slice(0, 80);
+    const providerCode = Number(providerPayload?.error?.code) || status;
+    // Log only provider diagnostics; never log the API key, prompt, or user history.
+    console.warn('[SafeVoice Gemini] Request failed:', JSON.stringify({
+      httpStatus: status,
+      providerCode,
+      providerStatus,
+      message: String(providerPayload?.error?.message || 'No provider message').slice(0, 240),
+      model,
+    }));
+    if (status === 401) throw new GuideError(503, 'GUIDE_API_KEY_INVALID', 'Gemini rejected the API key (HTTP 401). Check that GEMINI_API_KEY is copied correctly in Render.');
+    if (status === 403) throw new GuideError(503, 'GUIDE_PROJECT_FORBIDDEN', 'Google Gemini denied access to this project (HTTP 403). Check AI Studio project access and API restrictions.');
+    if (status === 400) throw new GuideError(503, 'GUIDE_REQUEST_REJECTED', 'Gemini rejected the request (HTTP 400). Check the selected model and request settings.');
+    if (status === 404) throw new GuideError(503, 'GUIDE_MODEL_UNAVAILABLE', 'The configured Gemini model is unavailable to this project (HTTP 404). Check model access in Google AI Studio.');
+    if (status === 429) throw new GuideError(429, 'GUIDE_QUOTA', 'The Gemini usage limit has been reached (HTTP 429). Check the project quota and try again later.');
+    if (status === 503) throw new GuideError(503, 'GUIDE_PROVIDER_OVERLOADED', 'Gemini is temporarily overloaded (HTTP 503). Wait a little and try again.');
+    throw new GuideError(502, 'GUIDE_PROVIDER_ERROR', `Gemini returned HTTP ${status}. Check the Render service logs for the provider diagnostic.`);
   }
   const payload = await response.json().catch(() => null);
   const candidate = payload?.candidates?.[0];

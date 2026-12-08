@@ -1,18 +1,14 @@
-# One Render Web Service for the React frontend and Express API.
-# Starter + persistent disk are paid resources; review Render pricing before deploying.
+# Free single-service Render deployment for classroom/demo use.
+# IMPORTANT: Free web services have an ephemeral filesystem. SQLite data and uploads
+# can be lost whenever the service sleeps, restarts, or redeploys. No persistent disk.
 services:
   - type: web
     name: safevoice-ai
     runtime: node
-    plan: starter
-    numInstances: 1
+    plan: free
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
     startCommand: npm start
     healthCheckPath: /health
-    disk:
-      name: safevoice-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
@@ -21,15 +17,23 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: DB_PATH
-        value: /var/data/safevoice.sqlite
+        value: /tmp/safevoice.sqlite
       - key: UPLOAD_DIR
-        value: /var/data/uploads
+        value: /tmp/safevoice-uploads
       - key: COOKIE_SAME_SITE
         value: lax
       - key: SAFETY_MONITOR_INTERVAL_MS
         value: 15000
       - key: CHECKIN_GRACE_MINUTES
         value: 5
+      - key: ADMIN_BOOTSTRAP_NAME
+        value: Sadia Tabassum Raisa
+      - key: ADMIN_BOOTSTRAP_USERNAME
+        value: Sadia Tabassum Raisa
+      - key: ADMIN_BOOTSTRAP_EMAIL
+        sync: false
+      - key: ADMIN_BOOTSTRAP_PASSWORD
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

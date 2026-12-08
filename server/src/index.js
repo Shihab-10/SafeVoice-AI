@@ -12,24 +12,27 @@ if (secret.length < 32) {
   process.exit(1);
 }
 
-// Free Render instances do not provide dashboard Shell access. Create the first
-// admin from server-only environment variables when the ephemeral demo database
-// is empty. The password is hashed and never printed or sent to the browser.
+// Public classroom demo account. The frontend shows the matching demo credentials;
+// keep the password in the hosting environment rather than committing it to source control.
+// Set SAFEVOICE_DEMO_MODE=false when switching this deployment to private administrator setup.
 async function bootstrapAdminFromEnvironment() {
-  const fullName = String(process.env.ADMIN_BOOTSTRAP_NAME || '').trim();
-  const username = String(process.env.ADMIN_BOOTSTRAP_USERNAME || '').trim();
-  const email = String(process.env.ADMIN_BOOTSTRAP_EMAIL || '').trim().toLowerCase();
+  const demoMode = String(process.env.SAFEVOICE_DEMO_MODE || 'true').toLowerCase() !== 'false';
+  const fullName = demoMode ? 'Sadia Tabassum Raisa' : String(process.env.ADMIN_BOOTSTRAP_NAME || '').trim();
+  const username = demoMode ? 'Sadia Tabassum Raisa' : String(process.env.ADMIN_BOOTSTRAP_USERNAME || '').trim();
+  const email = demoMode
+    ? String(process.env.ADMIN_BOOTSTRAP_EMAIL || 'sadia.tabassum.raisa@safevoice.demo').trim().toLowerCase()
+    : String(process.env.ADMIN_BOOTSTRAP_EMAIL || '').trim().toLowerCase();
   const password = String(process.env.ADMIN_BOOTSTRAP_PASSWORD || '');
 
-  if (!fullName && !username && !email && !password) {
-    console.warn('[SafeVoice] No admin bootstrap credentials configured. Admin account must be provisioned separately.');
+  if (!password) {
+    console.warn('[SafeVoice] Admin account was not synchronized. Set ADMIN_BOOTSTRAP_PASSWORD in the hosting environment.');
     return;
   }
   if (!fullName || fullName.length < 2 || fullName.length > 80 ||
       username.length < 3 || username.length > 80 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
       password.length < 8 || password.length > 128) {
-    throw new Error('Admin bootstrap configuration is incomplete or invalid. Set ADMIN_BOOTSTRAP_NAME, ADMIN_BOOTSTRAP_USERNAME, ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (8–128 characters).');
+    throw new Error('Admin bootstrap configuration is incomplete or invalid. Check the admin name, username, email and password environment variables.');
   }
 
   const byUsername = db.prepare('SELECT id, role FROM users WHERE username = ? COLLATE NOCASE').get(username);
@@ -38,26 +41,28 @@ async function bootstrapAdminFromEnvironment() {
     throw new Error('Admin bootstrap username and email already belong to different accounts.');
   }
   const existing = byUsername || byEmail;
-  if (existing) {
-    if (existing.role !== 'admin') {
-      throw new Error('Admin bootstrap credentials match a non-admin account. Choose a dedicated admin email and username.');
-    }
-    console.log('[SafeVoice] Administrator account already exists; existing credentials were left unchanged.');
-    return;
+  if (existing && !['admin', 'reviewer'].includes(existing.role)) {
+    throw new Error('Admin bootstrap credentials match a regular user account. Resolve the account conflict before continuing.');
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const id = randomUUID();
-  const create = db.transaction(() => {
-    db.prepare(`INSERT INTO users
-      (id, full_name, username, email, password_hash, role, is_active, must_change_password)
-      VALUES (?, ?, ?, ?, ?, 'admin', 1, 1)`)
-      .run(id, fullName, username, email, passwordHash);
-    db.prepare('INSERT INTO user_profiles (user_id) VALUES (?)').run(id);
+  const id = existing?.id || randomUUID();
+  const syncAdmin = db.transaction(() => {
+    if (existing) {
+      db.prepare(`UPDATE users
+        SET full_name = ?, username = ?, email = ?, password_hash = ?, role = 'admin',
+            is_active = 1, must_change_password = 0, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?`).run(fullName, username, email, passwordHash, id);
+    } else {
+      db.prepare(`INSERT INTO users
+        (id, full_name, username, email, password_hash, role, is_active, must_change_password)
+        VALUES (?, ?, ?, ?, ?, 'admin', 1, 0)`)
+        .run(id, fullName, username, email, passwordHash);
+    }
+    db.prepare('INSERT OR IGNORE INTO user_profiles (user_id) VALUES (?)').run(id);
   });
-  create();
-  console.log(`[SafeVoice] Initial administrator account created for username: ${username}`);
-  console.log('[SafeVoice] The first admin sign-in must set a new private password.');
+  syncAdmin();
+  console.log(`[SafeVoice] ${demoMode ? 'Public demo' : 'Bootstrap'} administrator credentials synchronized for username: ${username}`);
 }
 
 await bootstrapAdminFromEnvironment();

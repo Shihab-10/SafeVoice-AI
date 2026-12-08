@@ -1838,7 +1838,10 @@ function LandingPage() {
         <footer className="svgl-footer"><span>© {new Date().getFullYear()} SafeVoice AI</span><span>Your safety, our priority.</span></footer>
       </div>
     </motion.main>
-  // Public demo credentials: intentionally visible and copyable for classroom evaluation.
+  );
+}
+
+// Public demo credentials: intentionally visible and copyable for classroom evaluation.
 // Do not use this shared demo account with real or private user data.
 const DEMO_ADMIN_USERNAME = 'Sadia Tabassum Raisa';
 const DEMO_ADMIN_PASSWORD = '1234567890123';

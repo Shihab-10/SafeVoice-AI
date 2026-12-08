@@ -29,32 +29,54 @@ function MapCanvas({ clusters = [], selected, onSelect, picker = false, onPick, 
     alive.current = true;
     const m = L.map(container.current, {zoomControl:true,minZoom:3,maxZoom:18,scrollWheelZoom:false,worldCopyJump:true}).setView(DHAKA,11);
     map.current = m;
-    const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-      maxZoom:19,
-      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    });
-    let tileErrors = 0;
-    let usingFallback = false;
-    osmTiles.on('tileerror',() => {
-      if(!alive.current || usingFallback) return;
-      tileErrors += 1;
-      // Some networks block the OSM tile host. Switch providers instead of leaving
-      // the user with a blank map; this does not affect report data or coordinates.
-      if(tileErrors >= 3) {
-        usingFallback = true;
-        m.removeLayer(osmTiles);
-        const cartoTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+    // Do not use the public OpenStreetMap tile endpoint as the primary source:
+    // it can return HTTP 403 when an app exceeds its volunteer tile-server policy.
+    // Start with Esri's public World Street Map tiles and fall back to CARTO if needed.
+    const tileProviders: Array<{name:string; url:string; options:L.TileLayerOptions}> = [
+      {
+        name:'Esri',
+        url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        options:{
+          maxZoom:19,
+          attribution:'Tiles &copy; Esri &mdash; Sources: Esri, TomTom, Garmin, FAO, NOAA, USGS, &copy; OpenStreetMap contributors, and the GIS User Community',
+        },
+      },
+      {
+        name:'CARTO',
+        url:'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+        options:{
           subdomains:'abcd',
           maxZoom:20,
           attribution:'&copy; OpenStreetMap contributors &copy; CARTO',
-        });
-        cartoTiles.on('tileerror',() => {if(alive.current) setTileIssue(true);});
-        cartoTiles.on('tileload',() => {if(alive.current) setTileIssue(false);});
-        cartoTiles.addTo(m);
-      }
-    });
-    osmTiles.on('tileload',() => {if(alive.current) setTileIssue(false);});
-    osmTiles.addTo(m);
+        },
+      },
+    ];
+    let providerIndex = 0;
+    let tileErrors = 0;
+    const addTileProvider = () => {
+      const provider = tileProviders[providerIndex];
+      const thisProviderIndex = providerIndex;
+      const tileLayer = L.tileLayer(provider.url,provider.options);
+      tileLayer.on('tileerror',() => {
+        if(!alive.current || thisProviderIndex !== providerIndex) return;
+        tileErrors += 1;
+        if(tileErrors < 3) return;
+        if(providerIndex < tileProviders.length - 1) {
+          m.removeLayer(tileLayer);
+          providerIndex += 1;
+          tileErrors = 0;
+          setTileIssue(false);
+          addTileProvider();
+        } else {
+          setTileIssue(true);
+        }
+      });
+      tileLayer.on('tileload',() => {
+        if(alive.current && thisProviderIndex === providerIndex) setTileIssue(false);
+      });
+      tileLayer.addTo(m);
+    };
+    addTileProvider();
     layers.current = L.layerGroup().addTo(m);
     if (picker) m.on('click',(e: L.LeafletMouseEvent) => cb.current.onPick?.(cellAt(e.latlng.lat,e.latlng.lng)));
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => m.invalidateSize({pan:false})) : null;
@@ -100,7 +122,7 @@ export function IncidentAreaPicker({value,onChange}: {value: MapCell | null; onC
   const [open,setOpen] = useState(false);
   return <section className="sv4-picker">
     <div className="sv4-picker-head"><span className="sv4-icon"><MapPin size={20}/></span><div><strong>Approximate map area (optional)</strong><p>Choose where the incident happened. Only a roughly 2 km grid area is saved, not a GPS pin.</p></div><button type="button" className="sv4-outline" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Close map':value?'Change area':'Choose area'}</button></div>
-    {open && <><MapCanvas picker selected={value} onPick={onChange}/><p className="sv4-muted">Tap an area or use “Select map center”. My area only moves the map; it does not select or save a location. Map tiles are provided by OpenStreetMap.</p></>}
+    {open && <><MapCanvas picker selected={value} onPick={onChange}/><p className="sv4-muted">Tap an area or use “Select map center”. My area only moves the map; it does not select or save a location. Map tiles are provided by Esri, with CARTO as a fallback. Tile providers receive requests for the approximate area being viewed.</p></>}
     {value && <div className="sv4-picked"><ShieldCheck size={18}/> Approximate area selected <button type="button" onClick={()=>onChange(null)}>Clear</button></div>}
   </section>;
 }

@@ -1871,7 +1871,7 @@ function AdminLoginPage({ onLogin, busy, error }: { onLogin: (username: string, 
           <span className="sv-auth-story-icon"><ShieldCheck size={34}/></span>
           <span className="sv-auth-kicker">DEMO ADMINISTRATION</span>
           <h1>Lead with care.<br/><em>Protect with purpose.</em></h1>
-          <p>Explore the SafeVoice administration dashboard with the shared classroom demo account.</p>
+          <p>Explore the SafeVoice administration dashboard with the public demo account.</p>
           <div className="sv-auth-story-foot"><LockKeyhole size={15}/> SafeVoice demo access</div>
         </section>
         <section className="sv-auth-card">
@@ -1889,7 +1889,7 @@ function AdminLoginPage({ onLogin, busy, error }: { onLogin: (username: string, 
               <div><span>Administrator password</span><strong>{DEMO_ADMIN_PASSWORD}</strong></div>
               <button type="button" onClick={() => void copyCredential('password')}><Copy size={13}/>{copied === 'password' ? 'Copied' : 'Copy'}</button>
             </div>
-            <small>Shared demo login for classroom evaluation. Use sample data only.</small>
+            <small>Public demo login. Use sample data only.</small>
           </div>
           <form onSubmit={submit} className="sv-auth-form">
             <label htmlFor="sv-admin-username">Username</label>

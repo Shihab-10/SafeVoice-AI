@@ -1,0 +1,11 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { MAP_SCHEMA, parseCell, storeCell, getClusters } from '../src/services/risk-map.js';
+function setup(){const db=new DatabaseSync(':memory:');db.exec(`PRAGMA foreign_keys=ON; CREATE TABLE incident_reports(id TEXT PRIMARY KEY,owner_user_id TEXT,category TEXT,status TEXT,created_at TEXT);`);db.exec(MAP_SCHEMA);return db;}
+function add(db,id,owner,status='verified',category='Street harassment',date=new Date().toISOString(),cell={y:1190,x:4520}){db.prepare('INSERT INTO incident_reports VALUES(?,?,?,?,?)').run(id,owner,category,status,date);storeCell(db,id,cell);}
+test('valid cells and omitted location',()=>{assert.deepEqual(parseCell('1190','4520'),{y:1190,x:4520});assert.equal(parseCell(undefined,undefined),null);});
+test('invalid coordinates and incomplete cells rejected',()=>{for(const pair of [['23.8','90.4'],['4250','0'],['0','9000'],['1',''],['1e3','2'],[['1'],'2']])assert.throws(()=>parseCell(...pair));});
+test('three distinct verified accounts required; repeated reports do not count',()=>{const db=setup();add(db,'1','a');add(db,'2','a');add(db,'3','b');add(db,'4','c','submitted');assert.equal(getClusters(db,'all','all').clusters.length,0);add(db,'5','d');assert.equal(getClusters(db,'all','all').clusters[0].band,'3–5');db.close();});
+test('period and category filters suppress small groups',()=>{const db=setup();add(db,'1','a');add(db,'2','b');add(db,'3','c','verified','Stalking');add(db,'4','d','verified','Street harassment','2020-01-01');assert.equal(getClusters(db,'7d','all').clusters.length,1);assert.equal(getClusters(db,'7d','Street harassment').clusters.length,0);assert.equal(getClusters(db,'all','Street harassment').clusters.length,1);assert.throws(()=>getClusters(db,'bad','all'));db.close();});
+test('only aggregate cell and band returned; legacy reports excluded; delete cascades',()=>{const db=setup();add(db,'1','a');add(db,'2','b');add(db,'3','c');add(db,'4','d','verified','Street harassment',new Date().toISOString(),null);const c=getClusters(db,'all','all').clusters[0];assert.deepEqual(Object.keys(c).sort(),['band','id','level','x','y']);db.prepare('DELETE FROM incident_reports WHERE id=?').run('3');assert.equal(getClusters(db,'all','all').clusters.length,0);db.close();});

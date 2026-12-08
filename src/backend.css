@@ -1,0 +1,55 @@
+/* SafeVoice Phase 2 — authentication and backend-connected states */
+.auth-shell .sidebar,
+.auth-shell .topbar,
+.auth-shell .mobile-bottom-nav { display: none !important; }
+.auth-shell .main-shell { width: 100%; margin-left: 0; min-height: 100vh; }
+.auth-shell .page-content { min-height: 100vh; display: grid; place-items: center; padding: clamp(18px, 4vw, 48px); }
+.auth-shell .login-page { width: min(880px, 100%); min-height: 0; }
+.auth-shell .login-card { animation: auth-card-enter .55s cubic-bezier(.2,.75,.25,1) both; }
+.auth-shell .login-decoration { animation: auth-art-enter .7s .08s cubic-bezier(.2,.75,.25,1) both; }
+
+.app-boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; background: #faf4f1; color: #4b302d; font-family: 'DM Sans', sans-serif; }
+.app-boot .brand-mark { width: 56px; height: 56px; border-radius: 19px; display: grid; place-items: center; box-shadow: 0 12px 30px rgba(116,67,83,.12); animation: auth-breathe 2.3s ease-in-out infinite; }
+.app-boot strong { font: 600 25px 'Playfair Display', Georgia, serif; }
+.app-boot > span { color: #927b75; font-size: 12px; }
+
+.login-switch { margin-top: 16px; text-align: center; color: #927d77; font-size: 11px; }
+.login-switch button { border: 0; background: transparent; padding: 0 3px; color: #8c5068; font-weight: 700; }
+.login-switch button:hover { text-decoration: underline; }
+.auth-error, .form-error { margin: 12px 0; padding: 11px 13px; border: 1px solid #e9c8c9; border-radius: 12px; background: #fbefef; color: #9b4e58; font-size: 12px; line-height: 1.5; }
+.form-error { margin: 10px 0; }
+.login-card .primary-button:disabled,
+.form-card .primary-button:disabled,
+.journey-form .primary-button:disabled,
+.modal-form .primary-button:disabled { opacity: .58; cursor: wait; transform: none; }
+
+.notification-item { width: 100%; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+.notification-item:hover { background: #fbf2f1; }
+.notification-empty { padding: 20px 8px 10px; color: #9a8580; font-size: 11px; text-align: center; }
+.notification-popover .notification-item > div { min-width: 0; }
+.notification-popover .notification-item p { overflow-wrap: anywhere; }
+
+.trusted-empty { margin-top: 2px; }
+.trusted-empty .outline-button { display: inline-flex; align-items: center; gap: 7px; }
+.empty-state.compact { padding: 19px 8px; }
+.table-subline { display: block; margin-top: 5px; color: #a38c86; font-size: 10px; }
+.admin-privacy-points { display: grid; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.15); }
+.admin-privacy-points span { display: flex; align-items: center; gap: 9px; color: #e3d1ce; font-size: 11px; }
+.admin-privacy-points svg { color: #b9d0b3; flex: 0 0 auto; }
+
+@keyframes auth-card-enter { from { opacity: 0; transform: translateY(15px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes auth-art-enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes auth-breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+
+@media (max-width: 850px) {
+  .auth-shell .page-content { padding: 20px; }
+  .auth-shell .login-page { max-width: 570px; }
+}
+@media (max-width: 600px) {
+  .auth-shell .page-content { padding: 16px; }
+  .auth-shell .login-card { padding: 22px; }
+  .auth-shell .login-card h1 { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-boot .brand-mark, .auth-shell .login-card, .auth-shell .login-decoration { animation: none !important; }
+}

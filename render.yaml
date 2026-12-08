@@ -1,0 +1,33 @@
+# Optional: create this service only if you accept the paid persistent disk plan.
+services:
+  - type: web
+    name: safevoice-ai-api
+    runtime: node
+    plan: starter
+    numInstances: 1
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    disk:
+      name: safevoice-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_PATH
+        value: /var/data/safevoice.sqlite
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false

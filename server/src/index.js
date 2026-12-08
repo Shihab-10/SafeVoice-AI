@@ -30,7 +30,7 @@ async function bootstrapAdminFromEnvironment() {
   }
   if (!fullName || fullName.length < 2 || fullName.length > 80 ||
       username.length < 3 || username.length > 80 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       password.length < 8 || password.length > 128) {
     throw new Error('Admin bootstrap configuration is incomplete or invalid. Check the admin name, username, email and password environment variables.');
   }

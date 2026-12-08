@@ -24,24 +24,43 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'same-site' },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      styleSrcAttr: ["'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
+      scriptSrc: ["'self'"],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'self'"],
+    },
+  },
+}));
 const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175')
   .split(',').map((origin) => origin.trim()).filter(Boolean);
-app.use(cors({
+// The deployed frontend and API share one origin. Keep optional extra trusted origins for local/admin tooling.
+app.use((req, res, next) => cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    const sameOrigin = `${req.protocol}://${req.get('host')}`;
+    if (!origin || allowedOrigins.includes(origin) || origin === sameOrigin) return callback(null, true);
     return callback(new Error('This origin is not allowed by SafeVoice API CORS policy.'));
   },
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   maxAge: 600,
   credentials: true,
-}));
+})(req, res, next));
 app.use(cookieParser());
 app.use((req, res, next) => {
   if (['POST', 'PATCH', 'DELETE'].includes(req.method)) {
     const origin = req.get('origin');
-    if (origin && !allowedOrigins.includes(origin)) return res.status(403).json({ success: false, error: { message: 'Request origin is not allowed.', code: 'ORIGIN_NOT_ALLOWED' } });
+    const sameOrigin = `${req.protocol}://${req.get('host')}`;
+    if (origin && !allowedOrigins.includes(origin) && origin !== sameOrigin) return res.status(403).json({ success: false, error: { message: 'Request origin is not allowed.', code: 'ORIGIN_NOT_ALLOWED' } });
   }
   return next();
 });
@@ -79,6 +98,22 @@ app.use('/api/guide', guideLimiter, guideRoutes);
 app.use('/api/admin', adminLimiter, requireRole('admin', 'reviewer'), adminRoutes);
 
 app.use('/api', (_req, res) => res.status(404).json({ success: false, error: { message: 'API endpoint not found.', code: 'API_NOT_FOUND' } }));
+
+// Serve the built React app from this same Render service. API routes above always take priority.
+const clientBuildDirectory = resolve(process.cwd(), 'dist');
+const clientIndexFile = resolve(clientBuildDirectory, 'index.html');
+if (existsSync(clientIndexFile)) {
+  app.use(express.static(clientBuildDirectory, {
+    index: false,
+    maxAge: '1d',
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('/index.html') || filePath === 'index.html') res.setHeader('Cache-Control', 'no-cache');
+    },
+  }));
+  // React Router deep links must return index.html after API 404 handling.
+  app.get('*', (_req, res) => res.sendFile(clientIndexFile));
+}
+
 app.use((error, _req, res, _next) => {
   const status = Number(error.status || error.statusCode) || 500;
   if (status >= 500) console.error('[SafeVoice API]', error);

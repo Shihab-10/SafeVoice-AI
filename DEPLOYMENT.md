@@ -1,16 +1,62 @@
-# SafeVoice AI — deployment guide
+# SafeVoice AI — single-service Render deployment
 
-This release uses the user's latest uploaded source snapshot. React components, styles, public images and local evaluation experience are retained. A fresh live database is used; existing local accounts, passwords and reports are not uploaded. External notification/SMS/WhatsApp delivery is not implemented in this snapshot; reminders are in-app and SOS shares are user-initiated. This is a classroom evaluation application, not a guaranteed emergency response service.
+This repository is configured to serve the React/Vite frontend and Express API from one Render Web Service. The frontend uses same-origin `/api` requests; Vercel and a separate backend service are not required.
 
-## 1. GitHub
-Use the provided PowerShell uploader from the outer ZIP. It clones the existing repository, preserves its history, copies only the audited release source, runs npm ci, tests and build, commits and pushes to main without force. It does not edit the local project. No credentials or private database are in the release. Rotate passwords that were shared in chat; do not publish an admin password.
+This is a classroom evaluation application, not a guaranteed emergency response service. External SMS/WhatsApp delivery is not implemented in this release; reminders are in-app and SOS shares are user-initiated.
 
-## 2. Backend (Render, persistent storage)
-Create a Blueprint from the GitHub repo using render.yaml, or a Node web service with the same settings. The included Starter plan and disk are paid; review pricing before creating. One always-running instance is needed for SQLite and the 15-second monitor. The mount is /var/data; both the database and uploads live there. Do not use an ephemeral free filesystem for important data.
-Set CLIENT_ORIGIN to the exact HTTPS frontend origin (comma-separated for more than one explicitly trusted origin). Initially use the intended frontend URL, then update to the actual assigned URL before login testing. Supply GEMINI_API_KEY and a supported GEMINI_MODEL only on Render, never Vercel VITE_ variables. Render generates JWT_SECRET; retain it across deployments. Check the backend /health endpoint. Create a fresh admin from the hosting shell using npm run bootstrap-admin, choose private credentials, then change the temporary password at first sign-in. Never expose the password in the live UI. Do not copy real incident data into an evaluation instance.
+## 1. Before deploying
 
-## 3. Frontend (Vercel)
-Import Shihab-10/SafeVoice-AI, branch main. Framework Vite; root repository; Node 22.x; install npm ci; build npm run build; output dist. Add the environment variable SAFEVOICE_API_ORIGIN with the exact HTTPS origin of the backend (no /api suffix). The programmatic vercel.ts uses an external rewrite to preserve /api paths and same-origin browser cookies. The frontend won't deploy without the origin configured. Vercel route configuration requires support for programmatic config. No Gemini key or JWT secret belongs in Vercel. After deployment update CLIENT_ORIGIN on Render to the real Vercel URL. Redeploy as needed.
+- The Blueprint is defined in the root `render.yaml`.
+- It creates one Node web service named `safevoice-ai`.
+- The configured Starter web service and 1 GB persistent disk are paid Render resources. Review current pricing and add a payment method if Render requires one.
+- A persistent disk is required for the SQLite database and uploaded evidence. Do not change this to an ephemeral filesystem for a live evaluation deployment.
+- The build installs development dependencies, builds the Vite frontend, then prunes development dependencies before starting Express.
 
-## 4. Evaluation smoke test
-With a synthetic test account: open the landing page, register, log in, refresh a nested route, submit a synthetic report, review it via a separately provisioned admin, test guide, invite acceptance in a second browser, journey check-in and SOS resolve. Confirm that the database persists after service restart. Test evidence uploads and cookie behavior on the actual deployed domains; proxy limits can affect larger uploads. Never test live emergency calls or real incident alerts. Check admin-only APIs reject a user session and that temporary admin sessions require a password change. Verify sign-out and mobile view. This release has not been end-to-end tested on the hosting services.
+## 2. Create the Render service
+
+1. Sign in to Render and open **Blueprints**.
+2. Choose **New Blueprint Instance** (the wording may vary).
+3. Connect the GitHub repository `Shihab-10/SafeVoice-AI`.
+4. Select branch `main`; confirm the Blueprint file is `render.yaml` at the repository root.
+5. Review the service and paid resource plan before applying. Do not create a second service manually; the Blueprint creates the single combined service.
+6. If Render asks for `GEMINI_API_KEY`, enter a key only if the AI Guide feature is to be enabled. Otherwise leave it blank if the dashboard permits. `GEMINI_MODEL` is optional.
+7. Apply the Blueprint and wait for the first deployment to finish.
+
+The service uses a Render-generated `JWT_SECRET), `DB_PATH=/var/data/safevoice.sqlite`, and `UPLOAD_DIR=/var/data/uploads`. Keep the generated JWT secret stable across deployments. Do not put secrets in frontend variables or commit them to GitHub.
+
+## 3. Verify the deployment
+
+Open the service's assigned HTTPS URL:
+
+- `https://YOUR-SERVICE.onrender.com/` — SafeVoice landing page
+- `https://YOUR-SERVICE.onrender.com/health` — API health response
+
+The React app and API share the same origin. The app sends requests to `/api`; no `SAFEVOICE_API_ORIGIN`, Vercel rewrite, or production `CLIENT_ORIGIN` setting is required. Refresh a nested frontend route to confirm React Router fallback works.
+
+## 4. Create the administrator account
+
+After the first successful deploy:
+
+1. Open the service's **Shell** in Render.
+2. Run `npm run bootstrap-admin`.
+3. Enter the admin username and email when prompted.
+4. Enter a temporary password in the hidden password prompt. It will not be echoed or printed.
+5. Open the live site and select **Admin Access**.
+6. Sign in with the username and temporary password. The first sign-in requires a new private password of at least 12 characters.
+
+The bootstrap script creates or updates the designated admin account and marks it for a first-login password change. Never hardcode, publish, or display a real admin password in the public frontend. Do not use a shared classroom password for a production administrator.
+
+## 5. Final smoke test
+
+Use synthetic test data only:
+
+- Open the landing page and verify Admin Access and User Access.
+- Register a test user and verify sign-in, sign-out, and session persistence.
+- Sign in as the separately provisioned admin and verify the dashboard.
+- Submit a synthetic report and verify it appears in the admin dashboard.
+- Test a small allowed evidence upload and retrieve it through the authorized account.
+- Refresh nested routes and check the browser console for blocked assets or API errors.
+- Restart/redeploy the service and confirm the database and uploaded evidence remain on the persistent disk.
+- Check Render logs and the `/health` endpoint.
+
+Do not test real emergency calls or rely on this classroom build for emergency response. Verify all features on the deployed domains before sharing the site.

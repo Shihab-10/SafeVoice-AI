@@ -27,7 +27,7 @@ async function bootstrapAdminFromEnvironment() {
   }
   if (!fullName || fullName.length < 2 || fullName.length > 80 ||
       username.length < 3 || username.length > 80 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       password.length < 8 || password.length > 128) {
     throw new Error('Admin bootstrap configuration is incomplete or invalid. Set ADMIN_BOOTSTRAP_NAME, ADMIN_BOOTSTRAP_USERNAME, ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (8–128 characters).');
   }
@@ -71,7 +71,7 @@ const server = app.listen(port, () => {
 });
 
 function shutdown(signal) {
-  console.log(`\\n${signal} received. Closing SafeVoice API...`);
+  console.log(`\n${signal} received. Closing SafeVoice API...`);
   stopSafetyMonitor();
   server.close(() => {
     db.close();

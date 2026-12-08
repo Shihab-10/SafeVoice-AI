@@ -31,7 +31,9 @@ services:
       - key: ADMIN_BOOTSTRAP_USERNAME
         value: Sadia Tabassum Raisa
       - key: ADMIN_BOOTSTRAP_EMAIL
-        sync: false
+        value: sadia.tabassum.raisa@safevoice.demo
+      - key: SAFEVOICE_DEMO_MODE
+        value: "true"
       - key: ADMIN_BOOTSTRAP_PASSWORD
         sync: false
       - key: GEMINI_API_KEY

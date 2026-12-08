@@ -157,7 +157,7 @@ export function IncidentAreaPicker({value,onChange}: {value: MapCell | null; onC
   const [open,setOpen] = useState(false);
   return <section className="sv4-picker">
     <div className="sv4-picker-head"><span className="sv4-icon"><MapPin size={20}/></span><div><strong>Approximate map area (optional)</strong><p>Choose where the incident happened. Only a roughly 2 km grid area is saved, not a GPS pin.</p></div><button type="button" className="sv4-outline" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Close map':value?'Change area':'Choose area'}</button></div>
-    {open && <><MapCanvas picker selected={value} onPick={onChange}/><p className="sv4-muted">Tap an area or use “Select map center”. My area only moves the map; it does not select or save a location. Map tiles are provided by Esri, with CARTO as a fallback. Tile providers receive requests for the approximate area being viewed.</p></>}
+    {open && <><MapCanvas picker selected={value} onPick={onChange}/><p className="sv4-muted">Tap an area or use “Select map center”. My area only moves the map; it does not select or save a location. Map tiles are provided by OpenFreeMap using OpenMapTiles and OpenStreetMap data. The provider receives requests for the approximate area being viewed.</p></>}
     {value && <div className="sv4-picked"><ShieldCheck size={18}/> Approximate area selected <button type="button" onClick={()=>onChange(null)}>Clear</button></div>}
   </section>;
 }

@@ -1,62 +1,58 @@
-# SafeVoice AI — single-service Render deployment
+# SafeVoice AI — free single-service Render demo deployment
 
-This repository is configured to serve the React/Vite frontend and Express API from one Render Web Service. The frontend uses same-origin `/api` requests; Vercel and a separate backend service are not required.
+This repository is configured to serve the React/Vite frontend and Express API from one Render Free Web Service. The frontend uses same-origin `/api` requests. No Vercel project or paid Render Blueprint resources are required.
 
-This is a classroom evaluation application, not a guaranteed emergency response service. External SMS/WhatsApp delivery is not implemented in this release; reminders are in-app and SOS shares are user-initiated.
+## Important free-plan limitations
 
-## 1. Before deploying
+Render Free web services are intended for testing and hobby projects, not production applications. They spin down after 15 minutes without inbound traffic and can take about a minute to wake up. Their filesystem is ephemeral: local SQLite databases and uploaded evidence files can be lost when the service sleeps, restarts, or redeploys. Free services cannot attach persistent disks and do not provide Render dashboard Shell access.
 
-- The Blueprint is defined in the root `render.yaml`.
-- It creates one Node web service named `safevoice-ai`.
-- The configured Starter web service and 1 GB persistent disk are paid Render resources. Review current pricing and add a payment method if Render requires one.
-- A persistent disk is required for the SQLite database and uploaded evidence. Do not change this to an ephemeral filesystem for a live evaluation deployment.
-- The build installs development dependencies, builds the Vite frontend, then prunes development dependencies before starting Express.
+Therefore, this configuration is for a classroom/demo deployment with synthetic data only. Do not store real incident reports, personal information, evidence files, or depend on this service for emergency response. A durable deployment needs a persistent external database and file storage (and a suitable hosting plan).
 
-## 2. Create the Render service
+Official limitations: https://render.com/docs/free
 
-1. Sign in to Render and open **Blueprints**.
-2. Choose **New Blueprint Instance** (the wording may vary).
-3. Connect the GitHub repository `Shihab-10/SafeVoice-AI`.
-4. Select branch `main`; confirm the Blueprint file is `render.yaml` at the repository root.
-5. Review the service and paid resource plan before applying. Do not create a second service manually; the Blueprint creates the single combined service.
-6. If Render asks for `GEMINI_API_KEY`, enter a key only if the AI Guide feature is to be enabled. Otherwise leave it blank if the dashboard permits. `GEMINI_MODEL` is optional.
-7. Apply the Blueprint and wait for the first deployment to finish.
+## 1. Create the free Blueprint
 
-The service uses a Render-generated `JWT_SECRET), `DB_PATH=/var/data/safevoice.sqlite`, and `UPLOAD_DIR=/var/data/uploads`. Keep the generated JWT secret stable across deployments. Do not put secrets in frontend variables or commit them to GitHub.
+1. Open Render Dashboard → **Blueprints** → **New Blueprint Instance**.
+2. Connect GitHub repository `Shihab-10/SafeVoice-AI`.
+3. Choose branch `main`. Render reads the root `render.yaml`.
+4. Review the resources. The service must show the **Free** plan. It should create one Web Service only; there is no paid disk or database in this demo configuration.
+5. Apply the Blueprint and wait for the first build/deploy.
 
-## 3. Verify the deployment
+If Render shows a paid plan or asks to create a persistent disk, stop and do not confirm. Refresh the repository/Blueprint configuration and verify the latest `render.yaml` on the `main` branch.
 
-Open the service's assigned HTTPS URL:
+## 2. Configure environment variables
+
+The Blueprint generates `JWT_SECRET` and configures the temporary database and upload paths under `/tmp`.
+
+When prompted, provide these server-only secrets in Render's environment-variable form:
+
+- `ADMIN_BOOTSTRAP_EMAIL`: an email address reserved for the admin account
+- `ADMIN_BOOTSTRAP_PASSWORD`: a temporary admin password, 8–128 characters
+- `GEMINI_API_KEY`: optional; only needed for the AI Guide feature
+- `GEMINI_MODEL`: optional model name supported by the configured Gemini API key
+
+The admin name and username are set to **Sadia Tabassum Raisa** by the Blueprint. The admin password is hashed on the server and is never printed or included in frontend code. On the first Admin Portal sign-in, set a new private password of at least 12 characters.
+
+If the Blueprint has already been created and did not ask for the two admin values, open the service → **Environment** → add the two variables above → save and redeploy.
+
+## 3. Verify the app
+
+Open the Render service's assigned HTTPS URL:
 
 - `https://YOUR-SERVICE.onrender.com/` — SafeVoice landing page
-- `https://YOUR-SERVICE.onrender.com/health` — API health response
+- `https://YOUR-SERVICE.onrender.com/health` — service health response
 
-The React app and API share the same origin. The app sends requests to `/api`; no `SAFEVOICE_API_ORIGIN`, Vercel rewrite, or production `CLIENT_ORIGIN` setting is required. Refresh a nested frontend route to confirm React Router fallback works.
+Frontend and API share one origin. The app sends requests to `/api`; no `SAFEVOICE_API_ORIGIN`, Vercel rewrite, or production `CLIENT_ORIGIN` is required. Refresh a nested frontend route to verify the React Router fallback.
 
-## 4. Create the administrator account
+## 4. Demo checks only
 
-After the first successful deploy:
+Use synthetic test data:
 
-1. Open the service's **Shell** in Render.
-2. Run `npm run bootstrap-admin`.
-3. Enter the admin username and email when prompted.
-4. Enter a temporary password in the hidden password prompt. It will not be echoed or printed.
-5. Open the live site and select **Admin Access**.
-6. Sign in with the username and temporary password. The first sign-in requires a new private password of at least 12 characters.
+- Open the landing page and test Admin Access and User Access.
+- Register a disposable test user.
+- Sign in as the admin and verify the dashboard.
+- Submit a synthetic report and check the admin view.
+- Test a small sample attachment.
+- Refresh nested routes and inspect Render logs if anything fails.
 
-The bootstrap script creates or updates the designated admin account and marks it for a first-login password change. Never hardcode, publish, or display a real admin password in the public frontend. Do not use a shared classroom password for a production administrator.
-
-## 5. Final smoke test
-
-Use synthetic test data only:
-
-- Open the landing page and verify Admin Access and User Access.
-- Register a test user and verify sign-in, sign-out, and session persistence.
-- Sign in as the separately provisioned admin and verify the dashboard.
-- Submit a synthetic report and verify it appears in the admin dashboard.
-- Test a small allowed evidence upload and retrieve it through the authorized account.
-- Refresh nested routes and check the browser console for blocked assets or API errors.
-- Restart/redeploy the service and confirm the database and uploaded evidence remain on the persistent disk.
-- Check Render logs and the `/health` endpoint.
-
-Do not test real emergency calls or rely on this classroom build for emergency response. Verify all features on the deployed domains before sharing the site.
+Remember: test accounts, reports, and uploaded files can disappear after a free service sleeps, restarts, or redeploys. Repeated wake-ups may require a fresh admin sign-in using the bootstrap credentials. Never rely on this free demo for real safety incidents or long-term data storage.

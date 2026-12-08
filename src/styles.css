@@ -4397,28 +4397,21 @@ body { font-size: 16px; line-height: 1.5; overflow-x: hidden; -webkit-font-smoot
 @media(prefers-reduced-motion:reduce) { .sv-admin-page *, .sv-admin-auth *, .sv-password-setup * { animation-duration:.01ms!important; transition-duration:.01ms!important; } }
 /* SAFEVOICE_ADMIN_PREMIUM_V1_END */
 
-/* SAFEVOICE_LOCAL_EVALUATION_START */
-.sv-admin-auth .sv-evaluation-card{display:grid;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid #dfcbd7;min-width:0;color:#4d3044}
-.sv-admin-auth .sv-evaluation-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700}
-.sv-admin-auth .sv-evaluation-top>span:first-child{display:inline-flex;align-items:center;gap:7px}
-.sv-admin-auth .sv-evaluation-tag{font-size:11px;font-weight:650;background:#e9e8df;color:#4b6250;border-radius:20px;padding:5px 9px}
-.sv-admin-auth .sv-evaluation-password{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#fffafc;border:1px solid #e4ceda;border-radius:14px;min-width:0}
-.sv-admin-auth .sv-evaluation-password>div{min-width:0;display:grid;gap:5px}
-.sv-admin-auth .sv-evaluation-password>div>span{font-size:12px;color:#735567;font-weight:600}
-.sv-admin-auth .sv-evaluation-password strong{font-size:16px;line-height:1.5;letter-spacing:.035em;overflow-wrap:anywhere;user-select:text;color:#4d3044}
-.sv-admin-auth .sv-evaluation-card button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:44px;padding:8px 13px;border:1px solid #dbc1d1;background:#fff9fc;color:#743e60;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer;transition:background .2s ease,transform .2s ease;white-space:normal}
-.sv-admin-auth .sv-evaluation-card button:hover{background:#f0dce7;transform:translateY(-1px)}
-.sv-admin-auth .sv-evaluation-card button:focus-visible,.sv-admin-auth .sv-evaluation-editor input:focus-visible{outline:2px solid #965476;outline-offset:3px}
-.sv-admin-auth .sv-evaluation-actions{display:flex;gap:8px;flex-wrap:wrap}
-.sv-admin-auth .sv-evaluation-actions button:first-child,.sv-admin-auth .sv-evaluation-setup{background:#81465f;color:white;border-color:#81465f}
-.sv-admin-auth .sv-evaluation-actions button:first-child:hover,.sv-admin-auth .sv-evaluation-setup:hover{background:#6b3751;color:white}
-.sv-admin-auth .sv-evaluation-card small,.sv-admin-auth .sv-evaluation-feedback{font-size:13px;line-height:1.55;color:#6b5061}
-.sv-admin-auth .sv-evaluation-editor{display:grid;gap:8px;min-width:0}
-.sv-admin-auth .sv-evaluation-editor label{font-size:13px;font-weight:700}
-.sv-admin-auth .sv-evaluation-editor input{min-width:0;width:100%;box-sizing:border-box;min-height:48px;background:#fff;border:1px solid #d9c0cd;border-radius:12px;padding:11px;font-size:16px;color:#4d3044}
-@media(max-width:420px){.sv-admin-auth .sv-evaluation-password{flex-wrap:wrap}.sv-admin-auth .sv-evaluation-password>div{flex:1 1 100%}.sv-admin-auth .sv-evaluation-actions>button{flex:1 1 auto}}
-@media(prefers-reduced-motion:reduce){.sv-admin-auth .sv-evaluation-card button{transition:none}.sv-admin-auth .sv-evaluation-card button:hover{transform:none}}
-/* SAFEVOICE_LOCAL_EVALUATION_END */
+/* SAFEVOICE_PUBLIC_DEMO_CREDENTIALS */
+.sv-admin-auth .sv-credential-card { display:grid; gap:12px; }
+.sv-admin-auth .sv-credential-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; color:#80516f; font-size:11px; font-weight:800; }
+.sv-admin-auth .sv-credential-heading > span:first-child { display:inline-flex; align-items:center; gap:7px; }
+.sv-admin-auth .sv-demo-tag { padding:5px 9px; border-radius:999px; color:#49624f; background:#e7eee5; font-size:9px; letter-spacing:.06em; }
+.sv-admin-auth .sv-credential-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; padding:11px 12px; border:1px solid #e4ceda; border-radius:13px; background:#fffafc; }
+.sv-admin-auth .sv-credential-row > div { display:grid; gap:5px; min-width:0; }
+.sv-admin-auth .sv-credential-row > div > span { color:#735567; font-size:10px; font-weight:650; }
+.sv-admin-auth .sv-credential-row strong { color:#4d3044; font-size:13px; line-height:1.5; overflow-wrap:anywhere; user-select:text; }
+.sv-admin-auth .sv-credential-row button { display:inline-flex; align-items:center; justify-content:center; gap:6px; flex:none; min-height:38px; padding:7px 11px; border:1px solid #dbc1d1; border-radius:999px; color:#743e60; background:#fff; font-size:10px; font-weight:800; }
+.sv-admin-auth .sv-credential-row button:hover { background:#f0dce7; }
+.sv-admin-auth .sv-credential-row button:focus-visible { outline:2px solid #965476; outline-offset:3px; }
+.sv-admin-auth .sv-credential-card > small { display:block; color:#806d7b; font-size:10px; line-height:1.5; }
+@media(max-width:420px) { .sv-admin-auth .sv-credential-row { align-items:flex-start; flex-wrap:wrap; } .sv-admin-auth .sv-credential-row > div { flex:1 1 100%; } }
+
 
 
 /* SafeVoice Gemini connection test controls */

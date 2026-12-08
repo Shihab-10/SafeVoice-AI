@@ -37,7 +37,8 @@ function loadMapScript(src: string, ready: () => boolean): Promise<void> {
 function ensureMapLibraries(): Promise<void> {
   const browser = window as unknown as MapLibraryWindow;
   // The Leaflet adapter expects the same Leaflet instance on window.L.
-  browser.L = L as MapLibreLeafletNamespace;
+  const leafletRuntime = (L as unknown as { default?: typeof L }).default || L;
+  browser.L = leafletRuntime as MapLibreLeafletNamespace;
   if (!mapLibrariesPromise) {
     mapLibrariesPromise = (async () => {
       await loadMapScript(

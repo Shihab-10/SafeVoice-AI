@@ -15,6 +15,47 @@ const cellAt = (lat: number, lng: number): MapCell => ({y: Math.max(-4250,Math.m
 const center = (c: MapCell): L.LatLngTuple => [(c.y+.5)*GRID,(c.x+.5)*GRID];
 const bounds = (c: MapCell): L.LatLngBoundsExpression => [[c.y*GRID,c.x*GRID],[(c.y+1)*GRID,(c.x+1)*GRID]];
 
+type MapLibreLeafletLayer = L.Layer & { getMaplibreMap: () => { on: (event: string, handler: (event: any) => void) => void } };
+type MapLibreLeafletNamespace = typeof L & { maplibreGL: (options: { style: string }) => MapLibreLeafletLayer };
+type MapLibraryWindow = Window & { maplibregl?: unknown; L?: MapLibreLeafletNamespace };
+let mapLibrariesPromise: Promise<void> | null = null;
+
+function loadMapScript(src: string, ready: () => boolean): Promise<void> {
+  if (ready()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => ready()
+      ? resolve()
+      : reject(new Error('The map renderer loaded without its browser API.'));
+    script.onerror = () => reject(new Error('Could not load the map renderer. Check your internet connection.'));
+    document.head.appendChild(script);
+  });
+}
+
+function ensureMapLibraries(): Promise<void> {
+  const browser = window as MapLibraryWindow;
+  // The Leaflet adapter expects the same Leaflet instance on window.L.
+  browser.L = L as MapLibreLeafletNamespace;
+  if (!mapLibrariesPromise) {
+    mapLibrariesPromise = (async () => {
+      await loadMapScript(
+        'https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js',
+        () => Boolean(browser.maplibregl),
+      );
+      await loadMapScript(
+        'https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js',
+        () => typeof browser.L?.maplibreGL === 'function',
+      );
+    })().catch((error) => {
+      mapLibrariesPromise = null;
+      throw error;
+    });
+  }
+  return mapLibrariesPromise;
+}
+
 function MapCanvas({ clusters = [], selected, onSelect, picker = false, onPick, focus }: {clusters?: Cluster[]; selected?: MapCell | null; onSelect?: (c: Cluster) => void; picker?: boolean; onPick?: (c: MapCell) => void; focus?: Cluster | null}) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -27,61 +68,54 @@ function MapCanvas({ clusters = [], selected, onSelect, picker = false, onPick, 
   useEffect(() => {
     if (!container.current) return;
     alive.current = true;
-    const m = L.map(container.current, {zoomControl:true,minZoom:3,maxZoom:18,scrollWheelZoom:false,worldCopyJump:true}).setView(DHAKA,11);
-    map.current = m;
-    // Do not use the public OpenStreetMap tile endpoint as the primary source:
-    // it can return HTTP 403 when an app exceeds its volunteer tile-server policy.
-    // Start with Esri's public World Street Map tiles and fall back to CARTO if needed.
-    const tileProviders: Array<{name:string; url:string; options:L.TileLayerOptions}> = [
-      {
-        name:'Esri',
-        url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        options:{
-          maxZoom:19,
-          attribution:'Tiles &copy; Esri &mdash; Sources: Esri, TomTom, Garmin, FAO, NOAA, USGS, &copy; OpenStreetMap contributors, and the GIS User Community',
-        },
-      },
-      {
-        name:'CARTO',
-        url:'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-        options:{
-          subdomains:'abcd',
-          maxZoom:20,
-          attribution:'&copy; OpenStreetMap contributors &copy; CARTO',
-        },
-      },
-    ];
-    let providerIndex = 0;
-    let tileErrors = 0;
-    const addTileProvider = () => {
-      const provider = tileProviders[providerIndex];
-      const thisProviderIndex = providerIndex;
-      const tileLayer = L.tileLayer(provider.url,provider.options);
-      tileLayer.on('tileerror',() => {
-        if(!alive.current || thisProviderIndex !== providerIndex) return;
-        tileErrors += 1;
-        if(tileErrors < 3) return;
-        if(providerIndex < tileProviders.length - 1) {
-          m.removeLayer(tileLayer);
-          providerIndex += 1;
-          tileErrors = 0;
-          setTileIssue(false);
-          addTileProvider();
-        } else {
+    let disposed = false;
+    let m: L.Map | null = null;
+    let observer: ResizeObserver | null = null;
+    const initialize = async () => {
+      try {
+        await ensureMapLibraries();
+        if (disposed || !container.current) return;
+        m = L.map(container.current, {zoomControl:true,minZoom:3,maxZoom:18,scrollWheelZoom:false,worldCopyJump:true}).setView(DHAKA,11);
+        map.current = m;
+        // OpenFreeMap vector tiles replace the blocked volunteer-run OSM raster endpoint.
+        // This public service requires no API key; its own style supplies attribution.
+        const maplibreLayer = (L as MapLibreLeafletNamespace).maplibreGL({
+          style:'https://tiles.openfreemap.org/styles/liberty',
+        });
+        maplibreLayer.addTo(m);
+        const glMap = maplibreLayer.getMaplibreMap();
+        let tileErrors = 0;
+        glMap.on('load',() => {
+          if(alive.current) { tileErrors = 0; setTileIssue(false); }
+        });
+        glMap.on('error',(event: any) => {
+          if(!alive.current) return;
+          const message = String(event?.error?.message || '');
+          if(event?.sourceId || /tile|style|glyph|sprite|network|fetch/i.test(message)) {
+            tileErrors += 1;
+            if(tileErrors >= 3) setTileIssue(true);
+          }
+        });
+        layers.current = L.layerGroup().addTo(m);
+        if (picker) m.on('click',(e: L.LeafletMouseEvent) => cb.current.onPick?.(cellAt(e.latlng.lat,e.latlng.lng)));
+        observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => m?.invalidateSize({pan:false})) : null;
+        observer?.observe(container.current);
+      } catch (error) {
+        if(!disposed && alive.current) {
           setTileIssue(true);
+          setMessage((error as Error).message || 'The map service could not be loaded. Check your internet connection.');
         }
-      });
-      tileLayer.on('tileload',() => {
-        if(alive.current && thisProviderIndex === providerIndex) setTileIssue(false);
-      });
-      tileLayer.addTo(m);
+      }
     };
-    addTileProvider();
-    layers.current = L.layerGroup().addTo(m);
-    if (picker) m.on('click',(e: L.LeafletMouseEvent) => cb.current.onPick?.(cellAt(e.latlng.lat,e.latlng.lng)));
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => m.invalidateSize({pan:false})) : null;
-    observer?.observe(container.current);
-    return () => {alive.current=false;observer?.disconnect();m.remove();map.current=null;layers.current=null;};
+    void initialize();
+    return () => {
+      disposed = true;
+      alive.current = false;
+      observer?.disconnect();
+      m?.remove();
+      map.current = null;
+      layers.current = null;
+    };
   },[picker]);
   useEffect(() => {
     const group = layers.current; if (!group) return;

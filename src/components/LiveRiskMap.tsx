@@ -29,10 +29,32 @@ function MapCanvas({ clusters = [], selected, onSelect, picker = false, onPick, 
     alive.current = true;
     const m = L.map(container.current, {zoomControl:true,minZoom:3,maxZoom:18,scrollWheelZoom:false,worldCopyJump:true}).setView(DHAKA,11);
     map.current = m;
-    const tile = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
-    tile.on('tileerror',() => {if(alive.current) setTileIssue(true);});
-    tile.on('tileload',() => {if(alive.current) setTileIssue(false);});
-    tile.addTo(m);
+    const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom:19,
+      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    });
+    let tileErrors = 0;
+    let usingFallback = false;
+    osmTiles.on('tileerror',() => {
+      if(!alive.current || usingFallback) return;
+      tileErrors += 1;
+      // Some networks block the OSM tile host. Switch providers instead of leaving
+      // the user with a blank map; this does not affect report data or coordinates.
+      if(tileErrors >= 3) {
+        usingFallback = true;
+        m.removeLayer(osmTiles);
+        const cartoTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+          subdomains:'abcd',
+          maxZoom:20,
+          attribution:'&copy; OpenStreetMap contributors &copy; CARTO',
+        });
+        cartoTiles.on('tileerror',() => {if(alive.current) setTileIssue(true);});
+        cartoTiles.on('tileload',() => {if(alive.current) setTileIssue(false);});
+        cartoTiles.addTo(m);
+      }
+    });
+    osmTiles.on('tileload',() => {if(alive.current) setTileIssue(false);});
+    osmTiles.addTo(m);
     layers.current = L.layerGroup().addTo(m);
     if (picker) m.on('click',(e: L.LeafletMouseEvent) => cb.current.onPick?.(cellAt(e.latlng.lat,e.latlng.lng)));
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => m.invalidateSize({pan:false})) : null;

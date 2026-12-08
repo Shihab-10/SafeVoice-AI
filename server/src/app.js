@@ -80,6 +80,11 @@ app.get('/api/health', (_req, res) => res.json({ success: true, data: { status: 
 // Prevent shared proxies and browsers from caching private API responses.
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 app.use('/api/auth', authLimiter, authRoutes);
+// The public risk map returns only coarse aggregate cells (>=3 distinct verified accounts),
+// never report details or precise coordinates. Keep this read-only endpoint public.
+const mapLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { success: false, error: { message: 'Please wait before refreshing the community map again.', code: 'MAP_RATE_LIMIT' } } });
+app.use('/api/map', mapLimiter, mapRoutes);
 const invitationLimiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
 app.use('/api/invitations', invitationLimiter, invitationRoutes);
 app.use('/api', requireAuth, (req, res, next) => {
@@ -93,7 +98,6 @@ app.use('/api/journeys', journeyRoutes);
 app.use('/api/activity', activityRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/emergency', emergencyRoutes);
-app.use('/api/map', mapRoutes);
 app.use('/api/guide', guideLimiter, guideRoutes);
 app.use('/api/admin', adminLimiter, requireRole('admin', 'reviewer'), adminRoutes);
 

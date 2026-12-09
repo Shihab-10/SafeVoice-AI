@@ -20,11 +20,11 @@ This document describes the prototype implementation of the incident-type and se
 3. The user can provide an optional category hint, approximate date, generalized area, optional map cell, anonymous-report preference, and evidence file.
 4. The user explicitly consents to sending the report description to Google Gemini for classification.
 5. The backend validates the report and calls Gemini using the configured server-side API key.
-6. Gemini returns structured JSON containing predicted incident category, predicted severity, model-reported confidence band, explanation, and review recommendation.
+6. Gemini returns schema-constrained JSON containing predicted incident category, predicted severity, model-reported confidence band, explanation, review recommendation, a short safety summary, and 2–4 recommended actions.
 7. The backend validates every output against the allowed taxonomy. Unsupported output is rejected rather than stored as a valid prediction.
 8. The backend checks for an exact recent duplicate from the same account and a small set of obvious spam patterns.
-9. The report and its AI/moderation metadata are stored together. If Gemini is unavailable, the report is still saved with an unavailable classification state and marked for manual review.
-10. The user sees the advisory result. Authorized administrators/reviewers can approve, correct, send for further review, or reject the report. Each action is recorded in the existing administrative review and audit tables.
+9. The report, classification, and action plan are stored together. If Gemini is unavailable, the report is still saved with an unavailable classification state, marked for manual review, and given clearly labelled general safety guidance (not a personalized AI assessment).
+10. The user sees the advisory result and an animated, typewriter-style next-step card. Authorized administrators/reviewers can approve, correct, send for further review, or reject the report. Each action is recorded in the existing administrative review and audit tables.
 
 ## Prototype classification labels
 
@@ -56,11 +56,22 @@ The SRS requires a severity estimate but does not prescribe an enumerated scale.
 Set these on the backend host (Render Environment) or in the server's local environment:
 
 - `GEMINI_API_KEY` — required; keep it server-side and never use a `VITE_` prefix.
-- `GEMINI_MODEL` — the model already used by the application; classification uses it when no override is set.
-- `GEMINI_CLASSIFICATION_MODEL` — optional model override for classification.
-- `GEMINI_FALLBACK_MODEL` — optional fallback model for selected provider errors.
+- `GEMINI_CLASSIFICATION_MODEL` — classification primary model; defaults to `gemini-3.5-flash-lite` for lower latency.
+- `GEMINI_FALLBACK_MODEL` — fallback model; defaults to `gemini-3.8-flash` (or a distinct legacy `GEMINI_MODEL`) when the primary model times out, is unavailable, hits quota, or returns invalid structured output.
+- `GEMINI_REQUEST_TIMEOUT_MS` — optional request timeout; defaults to 18,000 ms.
+- `GEMINI_MODEL` — retained as a legacy model setting and can be used as the fallback when it differs from the classification primary model.
+
+Run `npm run ai:check` from the project root to verify that the backend environment has a Gemini key and can complete a real test classification. The diagnostic never prints the API key. A key configured only in Render is not available to a separate local backend process; add the key to the local project-root `.env` when testing localhost.
 
 No new frontend API key is introduced. The browser calls the SafeVoice backend; only the backend contacts Gemini.
+
+## Recommended next steps (FR-29)
+
+The classification response includes a safety summary and 2–4 suggested actions. The result page types the guidance into an animated card. Actions must be grounded in the report, non-judgmental, and safety-first; they must not encourage confrontation or evidence collection at personal risk. The model is instructed not to invent phone numbers, organizations, addresses, URLs, legal claims, or medical diagnoses. Until verified referral records are maintained by an administrator (DR-01), the interface shows general support pathways rather than fabricated contacts. When Gemini is unavailable, the system clearly labels its fallback as general guidance.
+
+## Model training and evaluation
+
+The current runtime uses Gemini as a pretrained model with a SafeVoice-specific taxonomy, structured output schema, classification rules, and examples. This is prompt-guided inference, not a newly fine-tuned BanglaBERT/multilingual-BERT model. A real supervised model cannot be honestly trained or scored without an adequately sized, anonymized, human-labelled dataset containing both category and severity labels. The SRS's 80%+ macro-F1 is an evaluation target, not a result guaranteed by this patch. The existing evaluation script is the measurement path; never report a synthetic test score as real-world accuracy.
 
 ## API additions
 

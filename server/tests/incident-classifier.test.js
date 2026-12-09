@@ -38,7 +38,7 @@ test('classification prompt treats the report as untrusted data and supports mix
   });
   assert.match(prompt, /Bangla, English, or mixed Bangla-English/);
   assert.match(prompt, /untrusted user content/);
-  assert.match(prompt, /আমাকে কয়েকদিন ধরে follow করছে/);
+  assert.match(prompt, /আমাকে কয়েকদিন ধরে follow করছে/);
 });
 
 test('parses an allowed category, severity and model-reported confidence band', () => {

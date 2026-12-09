@@ -1,6 +1,6 @@
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const DEFAULT_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
-const DEFAULT_FALLBACK_MODEL = 'gemini-3.8-flash';
+const DEFAULT_FALLBACK_MODEL = 'gemini-3.5-flash';
 const DEFAULT_TIMEOUT_MS = 18000;
 
 export const INCIDENT_CATEGORIES = [
@@ -33,12 +33,9 @@ function cleanModelName(value) {
 export function getIncidentClassifierConfig(env = process.env) {
   const key = String(env.GEMINI_API_KEY || '').trim();
   const model = cleanModelName(env.GEMINI_CLASSIFICATION_MODEL) || DEFAULT_PRIMARY_MODEL;
-  const legacyModel = cleanModelName(env.GEMINI_MODEL);
   const configuredFallback = cleanModelName(env.GEMINI_FALLBACK_MODEL);
   const fallbackModel = configuredFallback || (
-    legacyModel && legacyModel !== model
-      ? legacyModel
-      : (model === DEFAULT_PRIMARY_MODEL ? DEFAULT_FALLBACK_MODEL : DEFAULT_PRIMARY_MODEL)
+    model === DEFAULT_PRIMARY_MODEL ? DEFAULT_FALLBACK_MODEL : DEFAULT_PRIMARY_MODEL
   );
   const timeoutMs = Math.min(30000, Math.max(8000, Number(env.GEMINI_REQUEST_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS));
 

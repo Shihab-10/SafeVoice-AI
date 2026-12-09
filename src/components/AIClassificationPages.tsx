@@ -34,6 +34,12 @@ export type AIReportInput = {
   language: 'bn' | 'en' | 'mixed';
 };
 
+export type AIRecommendedAction = {
+  title: string;
+  detail: string;
+  priority: 'now' | 'soon' | 'optional';
+};
+
 export type AIReportRecord = {
   id: string;
   category: string;
@@ -49,6 +55,9 @@ export type AIReportRecord = {
   predictedSeverity: string | null;
   confidenceBand: 'low' | 'medium' | 'high' | null;
   aiExplanation: string | null;
+  safetySummary?: string | null;
+  recommendedActions?: AIRecommendedAction[];
+  actionPlanStatus?: 'ai' | 'fallback' | string;
   aiModel?: string | null;
   classificationStatus: 'completed' | 'unavailable' | 'skipped' | string;
   needsReview: boolean;
@@ -97,6 +106,91 @@ function reviewLabel(value?: string) {
     corrected: 'Corrected by reviewer', rejected: 'Rejected',
   };
   return labels[value || ''] || 'Awaiting review';
+}
+
+function TypewriterText({ text, startDelay = 0, speed = 14 }: {
+  text: string;
+  startDelay?: number;
+  speed?: number;
+}) {
+  const [visibleText, setVisibleText] = useState('');
+  useEffect(() => {
+    let intervalId: number | undefined;
+    let timeoutId: number | undefined;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      setVisibleText(text);
+      return undefined;
+    }
+    setVisibleText('');
+    let index = 0;
+    timeoutId = window.setTimeout(() => {
+      intervalId = window.setInterval(() => {
+        index = Math.min(text.length, index + 2);
+        setVisibleText(text.slice(0, index));
+        if (index >= text.length && intervalId !== undefined) {
+          window.clearInterval(intervalId);
+        }
+      }, speed);
+    }, startDelay);
+    return () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      if (intervalId !== undefined) window.clearInterval(intervalId);
+    };
+  }, [text, startDelay, speed]);
+
+  return <>{visibleText}{visibleText.length < text.length && <span className="sv-ai-type-cursor" aria-hidden="true">▍</span>}</>;
+}
+
+function AIActionPlanCard({ report }: { report: AIReportRecord }) {
+  const containsBangla = /[\u0980-\u09FF]/.test(report.description || '');
+  const fallbackActions: AIRecommendedAction[] = containsBangla ? [
+    { title: 'আগে নিজের নিরাপত্তা নিশ্চিত করুন', detail: 'এখন অনিরাপদ বোধ করলে সম্ভব হলে জনসমাগম আছে এমন নিরাপদ জায়গায় যান।', priority: 'now' },
+    { title: 'বিশ্বস্ত কাউকে জানান', detail: 'নিরাপদ মনে হলে আপনার বিশ্বস্ত কাউকে কী ঘটেছে এবং আপনি কোথায় আছেন তা জানান।', priority: 'soon' },
+    { title: 'তথ্য নিরাপদে সংরক্ষণ করুন', detail: 'প্রাসঙ্গিক মেসেজ বা ঘটনার সময় লিখে রাখতে পারেন, তবে প্রমাণ সংগ্রহ করতে গিয়ে নিজেকে ঝুঁকিতে ফেলবেন না।', priority: 'optional' },
+  ] : [
+    { title: 'Prioritize your immediate safety', detail: 'If you feel unsafe now, move to a safer populated place if you can do so without increasing risk.', priority: 'now' },
+    { title: 'Tell someone you trust', detail: 'If it feels safe, tell a trusted person what happened and where you are.', priority: 'soon' },
+    { title: 'Keep information safely', detail: 'Keep relevant messages or note the time only if safe. Do not put yourself at risk to collect evidence.', priority: 'optional' },
+  ];
+  const actions = report.recommendedActions?.length ? report.recommendedActions.slice(0, 4) : fallbackActions;
+  const isAiGuidance = report.actionPlanStatus === 'ai' && report.classificationStatus === 'completed';
+  const heading = containsBangla ? 'এখন আপনার করণীয় কী?' : 'What should you do next?';
+  const summary = report.safetySummary || (containsBangla
+    ? 'নিচের পরামর্শগুলো সাধারণ নিরাপত্তা নির্দেশনা। নিজের পরিস্থিতি অনুযায়ী এবং নিরাপদ মনে হলেই অনুসরণ করুন।'
+    : 'These are general safety suggestions. Follow only the steps that feel appropriate and safe in your situation.');
+  const priorityLabel = (priority: AIRecommendedAction['priority']) => {
+    if (containsBangla) return priority === 'now' ? 'এখনই' : priority === 'soon' ? 'শিগগির' : 'ঐচ্ছিক';
+    return priority === 'now' ? 'DO FIRST' : priority === 'soon' ? 'NEXT' : 'OPTIONAL';
+  };
+
+  return <section className={'sv-ai-action-plan ' + (isAiGuidance ? 'is-ai' : 'is-fallback')}>
+    <div className="sv-ai-action-plan-orb" aria-hidden="true"/>
+    <div className="sv-ai-action-plan-topline">
+      <span><Sparkles size={14}/>{isAiGuidance ? 'AI-GENERATED SAFETY PLAN' : 'GENERAL SAFETY GUIDANCE'}</span>
+      <i><ShieldCheck size={13}/> ADVISORY</i>
+    </div>
+    <h3><TypewriterText text={heading} speed={25}/></h3>
+    <p className="sv-ai-action-plan-summary"><TypewriterText text={summary} startDelay={260} speed={12}/></p>
+    <div className="sv-ai-action-list">
+      {actions.map((action, index) => <article key={index} style={{ animationDelay: index * 120 + 'ms' }}>
+        <span className="sv-ai-action-number">{String(index + 1).padStart(2, '0')}</span>
+        <div className="sv-ai-action-copy">
+          <div className="sv-ai-action-title-row">
+            <strong><TypewriterText text={action.title} startDelay={480 + index * 280} speed={22}/></strong>
+            <small className={'sv-ai-action-priority priority-' + action.priority}>{priorityLabel(action.priority)}</small>
+          </div>
+          <p><TypewriterText text={action.detail} startDelay={760 + index * 320} speed={10}/></p>
+        </div>
+      </article>)}
+    </div>
+    <div className="sv-ai-action-plan-footer">
+      <Info size={15}/>
+      <span>{isAiGuidance
+        ? 'Suggestions are based only on the report text. Choose what feels safe; this is not professional or emergency advice.'
+        : 'Gemini analysis was unavailable. These are general safety suggestions, not a personalized AI assessment.'}</span>
+    </div>
+  </section>;
 }
 
 export function AIReportPage({ onSubmit, onToast }: {
@@ -285,6 +379,7 @@ export function AIClassificationResultPage() {
         </div>
         {completed && <div className="sv-ai-confidence-row"><div><span className="sv-ai-result-label">Model-reported confidence</span><strong>{confidenceLabel(report.confidenceBand)}</strong></div><span className="sv-ai-confidence-note">Not a calibrated probability</span></div>}
         <section className="sv-ai-explanation"><h3><Sparkles size={17}/> AI explanation</h3><p>{report.aiExplanation || 'No explanation is available for this report.'}</p></section>
+        <AIActionPlanCard report={report}/>
         <div className={`sv-ai-review-banner ${report.needsReview ? 'is-review' : 'is-normal'}`}>{report.needsReview ? <AlertTriangle size={19}/> : <ShieldCheck size={19}/>}<div><strong>{report.needsReview ? 'Human review recommended' : 'Awaiting routine moderation'}</strong><span>{report.reviewReason || (report.needsReview ? 'An authorized reviewer should check this report before it is treated as reviewed.' : 'This is still an AI prediction and may be changed after moderation.')}</span></div></div>
         <div className="sv-ai-report-summary"><div><h3><FileText size={17}/> Report summary</h3><p>“{report.description}”</p></div><div className="sv-ai-report-meta"><h3><Clock3 size={17}/> Submitted details</h3><span><CalendarDays size={15}/>{friendlyDate(report.createdAt || report.date)}</span><span><MapPin size={15}/>{report.area || 'Area not specified'}</span><span><LockKeyhole size={15}/>{report.anonymous ? 'Anonymous report' : 'Identified report'}</span><span><Flag size={15}/>{reviewLabel(report.reviewStatus)}</span></div></div>
         <div className="sv-ai-result-actions"><Link className="sv-ai-primary-button" to="/insights">View report history <ArrowRight size={16}/></Link><Link className="sv-ai-outline-button" to="/report">Submit another report</Link></div>

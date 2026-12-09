@@ -117,7 +117,7 @@ function TypewriterText({ text, startDelay = 0, speed = 14 }: {
   useEffect(() => {
     let intervalId: number | undefined;
     let timeoutId: number | undefined;
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {
       setVisibleText(text);
       return undefined;

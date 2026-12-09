@@ -160,8 +160,9 @@ function safeText(value, maxLength, fallback = '') {
   return String(value ?? '').trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').slice(0, maxLength) || fallback;
 }
 
-export function buildFallbackActionPlan(language = 'mixed') {
-  const bangla = language !== 'en';
+export function buildFallbackActionPlan(language = 'mixed', description = '') {
+  const hasBanglaScript = /[\u0980-\u09FF]/.test(String(description || ''));
+  const bangla = language === 'bn' || (language === 'mixed' && hasBanglaScript);
   if (bangla) {
     return {
       safetySummary: 'Gemini-এর বিশ্লেষণ এখন পাওয়া যায়নি। রিপোর্টটি সংরক্ষিত আছে; নিচেরগুলো সাধারণ নিরাপত্তা পরামর্শ, ব্যক্তিগত AI বিশ্লেষণ নয়।',

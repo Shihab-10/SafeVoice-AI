@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildClassificationPrompt,
+  buildFallbackActionPlan,
   classifyIncident,
   getIncidentClassifierConfig,
   normalizeIncidentDescription,
@@ -181,3 +182,11 @@ test('rejects classification responses without a usable safety plan', () => {
   assert.throws(() => parseClassificationResponse(JSON.stringify(missingPlan)), /invalid number of recommended actions/i);
 });
 
+
+
+test('provides clearly labelled general safety guidance when Gemini is unavailable', () => {
+  const plan = buildFallbackActionPlan('bn');
+  assert.equal(plan.recommendedActions.length, 4);
+  assert.match(plan.safetySummary, /সাধারণ নিরাপত্তা পরামর্শ/);
+  assert.ok(plan.recommendedActions.some((item) => item.priority === 'now'));
+});

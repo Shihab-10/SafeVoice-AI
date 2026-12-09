@@ -13,6 +13,7 @@ import { Link, NavLink, Navigate, Route as RouterRoute, Routes, useLocation, use
 import { apiRequest } from './lib/api';
 // SAFEVOICE_PHASE4_MAP
 import { LiveRiskMap, IncidentAreaPicker, type MapCell } from './components/LiveRiskMap';
+import { AIReportPage, AIClassificationResultPage, AIInsightsPage, AdminAIReviewPage, type AIReportInput, type AIReportRecord } from './components/AIClassificationPages';
 
 type IconType = typeof Home;
 type ToastState = { title: string; body?: string } | null;
@@ -20,7 +21,7 @@ type SafeVoiceUser = {
   id: string; fullName: string; email: string; username?: string | null; role: 'user' | 'admin' | 'reviewer';
   mustChangePassword?: boolean; preferredLanguage: 'en' | 'bn'; privateMode: boolean; safetyNotifications: boolean;
 };
-type ReportItem = { id: string; category: string; area: string; date: string; status: string; anonymous?: boolean; description?: string; occurredAt?: string | null };
+type ReportItem = AIReportRecord;
 type ContactItem = { id: string; name: string; relation: string; method: string; status: string; initials: string; color: string; consentStatus?: string; inviteExpiresAt?: string | null };
 type InvitationIssue = { inviteToken: string; inviteExpiresAt: string };
 type JourneyItem = { id: string; destination: string; origin: string; arrival: string; active: boolean; needsAttention?: boolean; checkedIn: boolean; status: string; contactId: string; contactName: string; expectedArrivalAt: string };
@@ -35,6 +36,7 @@ const navItems: { label: string; to: string; icon: IconType }[] = [
   { label: 'Home', to: '/', icon: Home },
   { label: 'Risk map', to: '/map', icon: Map },
   { label: 'Activity', to: '/activity', icon: FileText },
+  { label: 'Insights', to: '/insights', icon: Activity },
   { label: 'Guide', to: '/guide', icon: Sparkles },
 ];
 
@@ -187,7 +189,7 @@ function App() {
     if (found) return found.label;
     const map: Record<string, string> = {
       '/report': 'Report an incident', '/journey': 'Safe Journey', '/trusted': 'Trusted Circle',
-      '/guide': 'Guidance Assistant', '/activity': 'Activity', '/map': 'Risk map', '/admin': 'Admin overview', '/settings': 'Settings',
+      '/guide': 'Guidance Assistant', '/activity': 'Activity', '/insights': 'Incident insights', '/map': 'Risk map', '/admin': 'Admin overview', '/admin/ai-review': 'AI Classification Review', '/settings': 'Settings',
     };
     return map[location.pathname] || 'Your safety space';
   }, [location.pathname]);
@@ -258,14 +260,14 @@ function App() {
     } catch (error) { showToast('Activity could not refresh', (error as Error).message); }
   };
 
-  const addReport = async (input: CreateReportInput) => {
+  const addReport = async (input: AIReportInput): Promise<AIReportRecord> => {
     const body = new FormData();
-    body.append('category', input.category); body.append('description', input.description);
+    body.append('categoryHint', input.categoryHint); body.append('description', input.description); body.append('language', input.language);
     body.append('areaLabel', input.area); body.append('occurredAt', input.occurredAt);
     body.append('anonymous', String(input.anonymous)); body.append('consent', String(input.consent));
     if (input.mapCell) { body.append('mapCellY', String(input.mapCell.y)); body.append('mapCellX', String(input.mapCell.x)); }
     if (input.file) body.append('evidence', input.file);
-    const saved = await apiRequest<ReportItem>('/reports', { method: 'POST', body });
+    const saved = await apiRequest<AIReportRecord>('/reports', { method: 'POST', body });
     setReports((current) => [saved, ...current]);
     await refreshActivity();
     try { const newNotifications = await apiRequest<NotificationItem[]>('/notifications'); setNotifications(newNotifications); } catch { /* The report is already saved; notification refresh can retry next time. */ }
@@ -408,7 +410,7 @@ function App() {
             <nav className="sb-nav" aria-label="Safety tools">
               {toolItems.map((item) => <SideLink key={item.to} to={item.to} label={item.label} icon={item.icon} onNavigate={closeMobile} />)}
             </nav>
-            {(user.role === 'admin' || user.role === 'reviewer') && <SideLink to="/admin" label="Admin overview" icon={Building2} onNavigate={closeMobile} />}
+            {(user.role === 'admin' || user.role === 'reviewer') && <><SideLink to="/admin" label="Admin overview" icon={Building2} onNavigate={closeMobile} /><SideLink to="/admin/ai-review" label="AI classification review" icon={Sparkles} onNavigate={closeMobile} /></>}
             <div className="sb-help">
               <span className="sb-help-icon"><HeartHandshake size={20} /></span>
               <strong>You are not alone.</strong>
@@ -472,12 +474,15 @@ function App() {
             <Routes location={location} key={location.pathname}>
               <RouterRoute path="/" element={user ? <HomePage userName={user.fullName} onEmergency={() => setEmergencyOpen(true)} onToast={showToast} journey={journey}/> : <LandingPage/>}/>
               <RouterRoute path="/map" element={<RiskMapPage onStartJourney={() => navigate('/journey')}/>}/>
-              <RouterRoute path="/report" element={<ReportPage onSubmit={addReport} onToast={showToast}/>}/>
+              <RouterRoute path="/report" element={<AIReportPage onSubmit={addReport} onToast={showToast}/>}/>
+              <RouterRoute path="/report-result/:reportId" element={<AIClassificationResultPage/>}/>
+              <RouterRoute path="/insights" element={<AIInsightsPage/>}/>
               <RouterRoute path="/journey" element={<JourneyPage journey={journey} contacts={contacts} onCreate={createJourney} onCheckIn={checkInJourney} onEnd={endJourney} onToast={showToast}/>}/>
               <RouterRoute path="/trusted" element={<TrustedPage contacts={contacts} onAdd={addContact} onInvite={issueContactInvitation} onRemove={removeContact} onToast={showToast}/>}/>
               <RouterRoute path="/guide" element={<GuidePage onAskGuide={askGuide} onToast={showToast} userInitials={userInitials}/>}/>
               <RouterRoute path="/activity" element={<ActivityPage activities={activities} reports={reports} contactsCount={contacts.length} notifications={notifications} onToast={showToast}/>}/>
               <RouterRoute path="/admin" element={user && (user.role === 'admin' || user.role === 'reviewer') ? <AdminPage user={user}/> : <Navigate to="/" replace/>}/>
+              <RouterRoute path="/admin/ai-review" element={user && (user.role === 'admin' || user.role === 'reviewer') ? <AdminAIReviewPage/> : <Navigate to="/" replace/>}/>
               <RouterRoute path="/settings" element={user ? <SettingsPage user={user} onSave={saveSettings} onLogout={handleLogout} onToast={showToast}/> : <Navigate to="/login" replace/>}/>
               <RouterRoute path="/login" element={<Navigate to="/user-login" replace/>}/>
               <RouterRoute path="/user-login" element={<LoginPage onLogin={handleLogin} onRegister={handleRegister} busy={authBusy} error={authError}/>}/>

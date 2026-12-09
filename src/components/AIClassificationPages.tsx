@@ -241,7 +241,7 @@ export function AIReportPage({ onSubmit, onToast }: {
 
       <aside className="sv-ai-side-stack">
         <section className="sv-ai-assistant-card"><span className="sv-ai-panel-kicker"><Sparkles size={14}/> SAFEVOICE AI ASSISTANT</span><div className="sv-ai-assistant-icon"><Activity size={29}/></div><h2>Automatic classification</h2><p>After submission, Gemini will suggest:</p><div className="sv-ai-preview-row"><Tag size={17}/><div><strong>Incident type</strong><span>One of the SafeVoice report categories</span></div></div><div className="sv-ai-preview-row"><Activity size={17}/><div><strong>Severity level</strong><span>Low · Moderate · Elevated · Critical</span></div></div><div className="sv-ai-assistant-note"><Info size={16}/> If Gemini is unavailable, your report is still saved and marked for manual review.</div></section>
-        <section className="sv-ai-privacy-card"><div className="sv-ai-privacy-heading"><ShieldCheck size={20}/><h3>Privacy & safety</h3></div><ul><li><Check size={15}/> Anonymous reporting is available.</li><li><Check size={15}/> Public maps use generalized areas.</li><li><Check size={15}/> AI output is advisory, not a verified finding.</li><li><Check size={15}/> Audio is not stored by this voice-to-text form.</li></ul></section>
+        <section className="sv-ai-privacy-card"><div className="sv-ai-privacy-heading"><ShieldCheck size={20}/><h3>Privacy & safety</h3></div><ul><li><Check size={15}/> Anonymous reporting is available.</li><li><Check size={15}/> Public maps use generalized areas.</li><li><Check size={15}/> AI output is advisory, not a verified finding.</li><li><Check size={15}/> Voice transcription may use your browser’s speech service; SafeVoice does not store the audio.</li></ul></section>
         <section className="sv-ai-voice-card"><span>YOUR VOICE MATTERS</span><strong>You deserve to be heard.</strong><p>Share at your own pace. You can leave out any detail that does not feel comfortable.</p><Link to="/guide">Explore safety guidance <ArrowRight size={14}/></Link></section>
       </aside>
     </div>
@@ -280,8 +280,8 @@ export function AIClassificationResultPage() {
       <section className="sv-ai-card sv-ai-result-main">
         <div className="sv-ai-result-topline"><span className="sv-ai-panel-kicker"><Sparkles size={14}/> AI CLASSIFICATION RESULT</span><span className={`sv-ai-status-pill ${completed ? 'is-complete' : 'is-pending'}`}>{completed ? 'Prediction generated' : 'Manual review required'}</span></div>
         <div className="sv-ai-prediction-grid">
-          <div><span className="sv-ai-result-label"><Tag size={16}/> Predicted incident type</span><strong>{finalCategory || 'Not classified'}</strong></div>
-          <div><span className="sv-ai-result-label"><Activity size={16}/> Predicted severity</span><strong className={`sv-ai-severity sv-ai-severity-${String(finalSeverity || 'unassessed').toLowerCase()}`}>{finalSeverity || 'Unassessed'}</strong></div>
+          <div><span className="sv-ai-result-label"><Tag size={16}/> {report.reviewedCategory ? 'Reviewed incident type' : 'Predicted incident type'}</span><strong>{finalCategory || 'Not classified'}</strong></div>
+          <div><span className="sv-ai-result-label"><Activity size={16}/> {report.reviewedSeverity ? 'Reviewed severity' : 'Predicted severity'}</span><strong className={`sv-ai-severity sv-ai-severity-${String(finalSeverity || 'unassessed').toLowerCase()}`}>{finalSeverity || 'Unassessed'}</strong></div>
         </div>
         {completed && <div className="sv-ai-confidence-row"><div><span className="sv-ai-result-label">Model-reported confidence</span><strong>{confidenceLabel(report.confidenceBand)}</strong></div><span className="sv-ai-confidence-note">Not a calibrated probability</span></div>}
         <section className="sv-ai-explanation"><h3><Sparkles size={17}/> AI explanation</h3><p>{report.aiExplanation || 'No explanation is available for this report.'}</p></section>

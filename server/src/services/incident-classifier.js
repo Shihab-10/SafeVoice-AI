@@ -119,6 +119,8 @@ export function parseClassificationResponse(rawText) {
 
 async function requestModel({ model, key, prompt, fetchImpl }) {
   let response;
+  const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(25000) : undefined;
   try {
     response = await fetchImpl(`${BASE}${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -135,7 +137,7 @@ async function requestModel({ model, key, prompt, fetchImpl }) {
           maxOutputTokens: 1200,
         },
       }),
-      signal: AbortSignal.timeout(25000),
+      ...(timeoutSignal ? { signal: timeoutSignal } : {}),
     });
   } catch (error) {
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {

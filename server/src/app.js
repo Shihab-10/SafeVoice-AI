@@ -74,9 +74,6 @@ const guideLimiter = rateLimit({ windowMs: 60 * 1000, limit: 10, standardHeaders
   message: { success: false, error: { message: 'Please wait a moment before asking the Guide again.', code: 'GUIDE_RATE_LIMIT' } } });
 const adminLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: { message: 'Too many admin requests. Please wait and try again.', code: 'ADMIN_RATE_LIMIT' } } });
-const reportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false,
-  message: { success: false, error: { message: 'You have submitted several reports recently. Please wait before submitting another.', code: 'REPORT_RATE_LIMIT' } } });
-
 app.get('/health', (_req, res) => res.json({ success: true, data: { status: 'ok', service: 'safevoice-api', database: existsSync(databaseFile) ? 'ready' : 'initializing', timestamp: new Date().toISOString() } }));
 app.get('/api/health', (_req, res) => res.json({ success: true, data: { status: 'ok', service: 'safevoice-api', timestamp: new Date().toISOString() } }));
 
@@ -95,7 +92,7 @@ app.use('/api', requireAuth, (req, res, next) => {
   return next();
 });
 app.use('/api/profile', profileRoutes);
-app.use('/api/reports', reportLimiter, reportRoutes);
+app.use('/api/reports', reportRoutes);
 app.use('/api/contacts', contactRoutes);
 app.use('/api/journeys', journeyRoutes);
 app.use('/api/activity', activityRoutes);

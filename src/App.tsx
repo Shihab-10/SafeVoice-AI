@@ -185,6 +185,7 @@ function App() {
   }, [user?.id, user?.mustChangePassword]);
 
   const pageTitle = useMemo(() => {
+    if (location.pathname.startsWith('/report-result/')) return 'AI Classification Result';
     const found = navItems.find((item) => item.to === location.pathname);
     if (found) return found.label;
     const map: Record<string, string> = {

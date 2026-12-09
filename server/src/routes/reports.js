@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import { mkdirSync, unlinkSync, existsSync } from 'node:fs';
 import { basename, extname, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -10,6 +11,8 @@ import { INCIDENT_CATEGORIES, classifyIncident, normalizeIncidentDescription } f
 
 db.exec(MAP_SCHEMA);
 const router = Router();
+const reportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { success: false, error: { message: 'You have submitted several reports recently. Please wait before submitting another.', code: 'REPORT_RATE_LIMIT' } } });
 const projectRoot = resolve(process.cwd());
 const uploadDir = resolve(projectRoot, process.env.UPLOAD_DIR || 'server/storage/uploads');
 mkdirSync(uploadDir, { recursive: true });
@@ -87,7 +90,7 @@ router.get('/mine', (req, res) => {
   return ok(res, rows.map(mapReport));
 });
 
-router.post('/', (req, res, next) => {
+router.post('/', reportLimiter, (req, res, next) => {
   upload.array('evidence', 3)(req, res, (error) => {
     if (error) return fail(res, error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, error.message, 'UPLOAD_REJECTED');
     next();

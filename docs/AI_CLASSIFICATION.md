@@ -7,7 +7,7 @@ This document describes the prototype implementation of the incident-type and se
 - **FR-09 — Incident Classification:** the report text is sent to an NLP/LLM classification service and a predicted category is stored with the report.
 - **FR-10 — Severity Classification:** the system stores and displays an AI-generated severity estimate, clearly labelled as advisory.
 - **FR-11 — Classification Review and Uncertainty:** low-confidence, elevated, critical, unassessed, duplicate, abuse-flagged, or unclassified reports are queued for an authorized reviewer. The AI does not declare that an assault occurred.
-- **FR-12 — Duplicate and Abuse Moderation:** exact repeat descriptions from the same account within 30 days are flagged; basic spam patterns are flagged; report creation is rate-limited; administrators can review flags.
+- **FR-12 — Duplicate and Abuse Moderation:** exact repeat descriptions from the same account within 30 days are flagged; basic spam patterns are flagged; report creation is limited to 12 submissions per 15 minutes per IP address; administrators can review flags.
 - **FR-13 — Report History and Status:** users can view only reports linked to their own account and see the prediction and moderation status.
 - **NFR-03 — Performance:** the API shows loading and failure states. Model cold-start and external network delays are outside the ordinary API response target.
 - **NFR-09 — AI Quality and Transparency:** the included evaluation script calculates precision, recall, confusion matrices, and macro-F1. The SRS's 80%+ macro-F1 is a target, not a measured result of this implementation.
@@ -16,7 +16,7 @@ This document describes the prototype implementation of the incident-type and se
 ## Workflow
 
 1. A signed-in user writes a report in Bangla, English, or mixed Bangla-English.
-2. The user reviews any browser voice-to-text transcript. The browser transcript is editable; the app does not upload or store the audio recording.
+2. The user reviews any browser voice-to-text transcript. The transcript is editable. Browser speech recognition may be processed by the browser/device provider; SafeVoice does not upload or store the audio recording itself.
 3. The user can provide an optional category hint, approximate date, generalized area, optional map cell, anonymous-report preference, and evidence file.
 4. The user explicitly consents to sending the report description to Google Gemini for classification.
 5. The backend validates the report and calls Gemini using the configured server-side API key.

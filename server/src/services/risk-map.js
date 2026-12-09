@@ -1,7 +1,7 @@
 // Fixed 0.02-degree grid. No raw GPS coordinates are persisted.
 export const GRID = 0.02;
 export const PERIODS = ['7d', '30d', 'all'];
-export const CATEGORIES = ['Street harassment', 'Verbal harassment', 'Unsafe transport', 'Stalking', 'Online harassment', 'Other safety concern'];
+export const CATEGORIES = ['Harassment', 'Street harassment', 'Verbal harassment', 'Unsafe transport', 'Stalking', 'Online harassment', 'Physical threat', 'Other safety concern'];
 export const MAP_SCHEMA = `CREATE TABLE IF NOT EXISTS report_map_cells (
   report_id TEXT PRIMARY KEY REFERENCES incident_reports(id) ON DELETE CASCADE,
   lat_cell INTEGER NOT NULL CHECK(typeof(lat_cell) = 'integer' AND lat_cell >= -4250 AND lat_cell < 4250),

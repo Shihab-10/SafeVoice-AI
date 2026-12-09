@@ -10,7 +10,7 @@ type Cluster = MapCell & { id: string; band: string; level: number };
 const GRID = .02;
 const DHAKA: L.LatLngTuple = [23.8103,90.4125];
 const colors = ['#d8a5b4','#b76b87','#91405e'];
-const categories = ['Street harassment','Verbal harassment','Unsafe transport','Stalking','Online harassment','Other safety concern'];
+const categories = ['Harassment','Street harassment','Verbal harassment','Unsafe transport','Stalking','Online harassment','Physical threat','Other safety concern'];
 const cellAt = (lat: number, lng: number): MapCell => ({y: Math.max(-4250,Math.min(4249,Math.floor(lat/GRID))),x: Math.max(-9000,Math.min(8999,Math.floor((((lng+180)%360+360)%360-180)/GRID)))});
 const center = (c: MapCell): L.LatLngTuple => [(c.y+.5)*GRID,(c.x+.5)*GRID];
 const bounds = (c: MapCell): L.LatLngBoundsExpression => [[c.y*GRID,c.x*GRID],[(c.y+1)*GRID,(c.x+1)*GRID]];

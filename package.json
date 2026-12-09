@@ -20,7 +20,8 @@
     "db:check": "node server/scripts/check-db.js",
     "test": "node server/scripts/run-tests.js",
     "bootstrap-admin": "node server/scripts/bootstrap-admin.js",
-    "evaluate:classifier": "node server/scripts/evaluate-classifier.js"
+    "evaluate:classifier": "node server/scripts/evaluate-classifier.js",
+    "ai:check": "node server/scripts/check-gemini.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

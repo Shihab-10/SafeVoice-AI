@@ -170,7 +170,7 @@ router.post('/', reportLimiter, (req, res, next) => {
           status: 'ai',
         }
       : {
-          ...buildFallbackActionPlan(language),
+          ...buildFallbackActionPlan(language, description),
           status: 'fallback',
         };
 

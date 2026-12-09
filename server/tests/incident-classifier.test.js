@@ -70,7 +70,7 @@ test('rejects unsupported taxonomy values instead of silently storing them', () 
 });
 
 test('rejects invalid model configuration and missing API key', async () => {
-  assert.throws(() => getIncidentClassifierConfig({ GEMINI_MODEL: 'not-a-gemini-model' }), /model name is invalid/i);
+  assert.throws(() => getIncidentClassifierConfig({ GEMINI_CLASSIFICATION_MODEL: 'not-a-gemini-model' }), /model name is invalid/i);
   await assert.rejects(
     classifyIncident({ description: 'A sufficiently long incident description.' }, { env: {} }),
     /not configured/i,
@@ -126,7 +126,7 @@ test('uses the configured fallback model when the primary model is unavailable',
 test('uses the low-latency primary model and a distinct fallback by default', () => {
   const config = getIncidentClassifierConfig({});
   assert.equal(config.model, 'gemini-3.5-flash-lite');
-  assert.equal(config.fallbackModel, 'gemini-3.8-flash');
+  assert.equal(config.fallbackModel, 'gemini-3.5-flash');
 });
 
 test('retries the fallback model when the primary request times out', async () => {

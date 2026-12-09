@@ -190,3 +190,11 @@ test('provides clearly labelled general safety guidance when Gemini is unavailab
   assert.match(plan.safetySummary, /সাধারণ নিরাপত্তা পরামর্শ/);
   assert.ok(plan.recommendedActions.some((item) => item.priority === 'now'));
 });
+
+
+test('chooses fallback guidance language from the report when language is mixed', () => {
+  const english = buildFallbackActionPlan('mixed', 'A person sent unwanted messages.');
+  const bangla = buildFallbackActionPlan('mixed', 'আমি নিরাপদ বোধ করছি না।');
+  assert.match(english.safetySummary, /Gemini analysis/);
+  assert.match(bangla.safetySummary, /সাধারণ নিরাপত্তা পরামর্শ/);
+});

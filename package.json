@@ -19,7 +19,8 @@
     "create-admin": "node server/scripts/create-admin.js",
     "db:check": "node server/scripts/check-db.js",
     "test": "node server/scripts/run-tests.js",
-    "bootstrap-admin": "node server/scripts/bootstrap-admin.js"
+    "bootstrap-admin": "node server/scripts/bootstrap-admin.js",
+    "evaluate:classifier": "node server/scripts/evaluate-classifier.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

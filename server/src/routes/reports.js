@@ -1,15 +1,18 @@
 import { Router } from 'express';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import { mkdirSync, unlinkSync, existsSync } from 'node:fs';
 import { basename, extname, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { makeId, makeReportCode, ok, fail, cleanText, logActivity, createNotification, formatStatus } from '../utils.js';
-
-// SAFEVOICE_PHASE4_MAP
 import { MAP_SCHEMA, parseCell, storeCell } from '../services/risk-map.js';
+import { INCIDENT_CATEGORIES, classifyIncident, normalizeIncidentDescription } from '../services/incident-classifier.js';
+
 db.exec(MAP_SCHEMA);
 const router = Router();
+const reportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { success: false, error: { message: 'You have submitted several reports recently. Please wait before submitting another.', code: 'REPORT_RATE_LIMIT' } } });
 const projectRoot = resolve(process.cwd());
 const uploadDir = resolve(projectRoot, process.env.UPLOAD_DIR || 'server/storage/uploads');
 mkdirSync(uploadDir, { recursive: true });
@@ -28,58 +31,174 @@ const upload = multer({
     return cb(new Error('Only matching JPG, PNG, WEBP images and PDF files are accepted.'));
   },
 });
-const categories = new Set(['Street harassment', 'Verbal harassment', 'Unsafe transport', 'Stalking', 'Online harassment', 'Other safety concern']);
 const removeFiles = (files = []) => files.forEach((file) => { try { if (existsSync(file.path)) unlinkSync(file.path); } catch {} });
+
+const reportColumns = `
+  id, category, user_category_hint, area_label, created_at, status, is_anonymous, description, occurred_at,
+  predicted_category, predicted_severity, ai_confidence_band, ai_explanation, ai_model, ai_status,
+  ai_needs_review, ai_review_status, ai_review_reason, ai_reviewed_category, ai_reviewed_severity,
+  ai_review_note, ai_reviewed_at, duplicate_of_report_id, moderation_flag, moderation_reason
+`;
+
 const mapReport = (row) => ({
-  id: row.id, category: row.category, area: row.area_label || 'Area not specified',
-  date: row.created_at, status: formatStatus(row.status), anonymous: Boolean(row.is_anonymous),
-  description: row.description, occurredAt: row.occurred_at,
+  id: row.id,
+  category: row.category,
+  userCategoryHint: row.user_category_hint || null,
+  area: row.area_label || 'Area not specified',
+  date: row.created_at,
+  createdAt: row.created_at,
+  status: formatStatus(row.status),
+  anonymous: Boolean(row.is_anonymous),
+  description: row.description,
+  occurredAt: row.occurred_at,
+  predictedCategory: row.predicted_category || null,
+  predictedSeverity: row.predicted_severity || null,
+  confidenceBand: row.ai_confidence_band || null,
+  aiExplanation: row.ai_explanation || null,
+  aiModel: row.ai_model || null,
+  classificationStatus: row.ai_status || 'unavailable',
+  needsReview: Boolean(row.ai_needs_review),
+  reviewStatus: row.ai_review_status || 'pending',
+  reviewReason: row.ai_review_reason || null,
+  reviewedCategory: row.ai_reviewed_category || null,
+  reviewedSeverity: row.ai_reviewed_severity || null,
+  reviewNote: row.ai_review_note || null,
+  reviewedAt: row.ai_reviewed_at || null,
+  duplicateFlag: Boolean(row.duplicate_of_report_id),
+  moderationFlag: Boolean(row.moderation_flag),
+  moderationReason: row.moderation_reason || null,
 });
 
+function hashDescription(description) {
+  const normalized = normalizeIncidentDescription(description).toLocaleLowerCase().replace(/\s+/g, ' ');
+  return createHash('sha256').update(normalized).digest('hex');
+}
+
+function detectSpam(description) {
+  const links = description.match(/https?:\/\/\S+/gi) || [];
+  if (/(.)\1{18,}/u.test(description)) return 'Repeated-character spam pattern detected.';
+  if (links.length >= 4) return 'Multiple external links detected.';
+  if (/\b(?:casino bonus|buy followers|crypto giveaway|click here to claim|free prize claim)\b/i.test(description)) {
+    return 'A common unsolicited promotion pattern was detected.';
+  }
+  return '';
+}
+
 router.get('/mine', (req, res) => {
-  const rows = db.prepare(`SELECT id, category, area_label, created_at, status, is_anonymous, description, occurred_at
+  const rows = db.prepare(`SELECT ${reportColumns}
     FROM incident_reports WHERE owner_user_id = ? ORDER BY created_at DESC LIMIT 100`).all(req.user.id);
   return ok(res, rows.map(mapReport));
 });
 
-router.post('/', (req, res, next) => {
+router.post('/', reportLimiter, (req, res, next) => {
   upload.array('evidence', 3)(req, res, (error) => {
     if (error) return fail(res, error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, error.message, 'UPLOAD_REJECTED');
     next();
   });
-}, (req, res, next) => {
+}, async (req, res, next) => {
   const files = req.files || [];
   try {
-    const category = cleanText(req.body?.category, 80);
-    const description = cleanText(req.body?.description, 4000);
+    const categoryHint = cleanText(req.body?.categoryHint || req.body?.category, 80);
+    const description = normalizeIncidentDescription(req.body?.description);
     const area = cleanText(req.body?.areaLabel, 120);
     const occurredAt = cleanText(req.body?.occurredAt, 40);
+    const language = ['bn', 'en', 'mixed'].includes(String(req.body?.language)) ? String(req.body.language) : 'mixed';
     const anonymous = String(req.body?.anonymous ?? 'true') === 'true';
     const consent = String(req.body?.consent ?? 'false') === 'true';
-    if (!categories.has(category)) { removeFiles(files); return fail(res, 400, 'Choose a valid incident category.', 'INVALID_CATEGORY'); }
-    if (description.length < 10) { removeFiles(files); return fail(res, 400, 'Please provide at least 10 characters describing the incident.', 'DESCRIPTION_TOO_SHORT'); }
-    if (!consent) { removeFiles(files); return fail(res, 400, 'Please confirm the report privacy and safety notice.', 'CONSENT_REQUIRED'); }
-    if (occurredAt && Number.isNaN(Date.parse(occurredAt))) { removeFiles(files); return fail(res, 400, 'The approximate incident date is invalid.', 'INVALID_DATE'); }
+
+    if (categoryHint && !INCIDENT_CATEGORIES.includes(categoryHint)) {
+      removeFiles(files);
+      return fail(res, 400, 'Choose a valid optional category hint.', 'INVALID_CATEGORY_HINT');
+    }
+    if (description.length < 10) {
+      removeFiles(files);
+      return fail(res, 400, 'Please provide at least 10 characters describing the incident.', 'DESCRIPTION_TOO_SHORT');
+    }
+    if (!consent) {
+      removeFiles(files);
+      return fail(res, 400, 'Please confirm that you consent to AI analysis and the report privacy notice.', 'CONSENT_REQUIRED');
+    }
+    if (occurredAt && Number.isNaN(Date.parse(occurredAt))) {
+      removeFiles(files);
+      return fail(res, 400, 'The approximate incident date is invalid.', 'INVALID_DATE');
+    }
 
     let mapCell;
     try { mapCell = parseCell(req.body?.mapCellY, req.body?.mapCellX); }
     catch { removeFiles(files); return fail(res, 400, 'Choose a valid approximate map area.', 'INVALID_MAP_AREA'); }
+
+    let classification = null;
+    let classificationStatus = 'unavailable';
+    try {
+      classification = await classifyIncident({ description, categoryHint, language });
+      classificationStatus = 'completed';
+    } catch (error) {
+      // A report must not be lost because an external AI provider is unavailable.
+      // It is saved as unclassified and clearly queued for administrator review.
+      console.warn('[SafeVoice classification] AI unavailable:', String(error?.code || 'CLASSIFIER_ERROR'));
+    }
+
+    const descriptionHash = hashDescription(description);
+    const duplicate = db.prepare(`SELECT id FROM incident_reports
+      WHERE owner_user_id = ? AND description_hash = ?
+        AND datetime(created_at) >= datetime('now', '-30 days')
+      ORDER BY created_at DESC LIMIT 1`).get(req.user.id, descriptionHash);
+    const moderationReason = detectSpam(description);
+    const moderationFlag = Boolean(moderationReason);
+    const reviewReasons = [
+      classification?.reviewReason,
+      duplicate ? `This report closely matches recent report ${duplicate.id} from the same account.` : '',
+      moderationReason,
+      classificationStatus !== 'completed' ? 'AI classification was unavailable; manual classification is required.' : '',
+    ].filter(Boolean);
+    const needsReview = Boolean(classification?.needsReview || duplicate || moderationFlag || classificationStatus !== 'completed');
+    const predictedCategory = classification?.predictedCategory || null;
+    const predictedSeverity = classification?.predictedSeverity || null;
+    const category = predictedCategory || categoryHint || 'Other safety concern';
     const id = makeReportCode();
+
     const insert = db.transaction(() => {
-      db.prepare(`INSERT INTO incident_reports (id, owner_user_id, is_anonymous, category, description, occurred_at, area_label)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, req.user.id, anonymous ? 1 : 0, category, description, occurredAt || null, area || null);
+      db.prepare(`INSERT INTO incident_reports (
+        id, owner_user_id, is_anonymous, category, user_category_hint, description, occurred_at, area_label,
+        predicted_category, predicted_severity, ai_confidence_band, ai_explanation, ai_model, ai_status,
+        ai_needs_review, ai_review_status, ai_review_reason, description_hash, duplicate_of_report_id,
+        moderation_flag, moderation_reason
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`)
+        .run(
+          id, req.user.id, anonymous ? 1 : 0, category, categoryHint || null, description,
+          occurredAt || null, area || null, predictedCategory, predictedSeverity,
+          classification?.confidenceBand || null,
+          classification?.explanation || 'AI classification could not be completed. This report has been saved for administrator review.',
+          classification?.model || null, classificationStatus, needsReview ? 1 : 0,
+          reviewReasons.join(' '), descriptionHash, duplicate?.id || null, moderationFlag ? 1 : 0,
+          moderationReason || null,
+        );
       storeCell(db, id, mapCell);
       const addMedia = db.prepare(`INSERT INTO report_media (id, report_id, storage_path, original_name, media_type, size_bytes)
         VALUES (?, ?, ?, ?, ?, ?)`);
       files.forEach((file) => addMedia.run(makeId(), id, file.path, basename(file.originalname).slice(0, 180), file.mimetype, file.size));
       logActivity(db, req.user.id, 'report_submitted', 'Incident report submitted', `${category} · ${area || 'Area not specified'}`);
-      createNotification(db, req.user.id, 'Report received', `Your report ${id} has been securely saved. You can review its status in Activity.`, 'report');
+      const notificationBody = classificationStatus === 'completed'
+        ? `Your report ${id} was saved. AI advisory prediction: ${predictedCategory} · ${predictedSeverity}. This is not a verified finding.`
+        : `Your report ${id} was saved. AI classification is unavailable, so it has been queued for administrator review.`;
+      createNotification(db, req.user.id, 'Report received', notificationBody, 'report');
     });
     insert();
-    const row = db.prepare('SELECT id, category, area_label, created_at, status, is_anonymous, description, occurred_at FROM incident_reports WHERE id = ?').get(id);
+
+    const row = db.prepare(`SELECT ${reportColumns} FROM incident_reports WHERE id = ?`).get(id);
     return ok(res, mapReport(row), 201);
-  } catch (error) { removeFiles(files); return next(error); }
+  } catch (error) {
+    removeFiles(files);
+    return next(error);
+  }
+});
+
+router.get('/:reportId', (req, res) => {
+  const row = db.prepare(`SELECT ${reportColumns},
+      (SELECT COUNT(*) FROM report_media m WHERE m.report_id = incident_reports.id) AS media_count
+    FROM incident_reports WHERE id = ? AND owner_user_id = ?`).get(req.params.reportId, req.user.id);
+  if (!row) return fail(res, 404, 'Report not found in your account.', 'REPORT_NOT_FOUND');
+  return ok(res, { ...mapReport(row), attachmentCount: row.media_count || 0 });
 });
 
 router.get('/:reportId/media/:mediaId', (req, res) => {

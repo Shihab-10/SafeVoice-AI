@@ -15,6 +15,11 @@ const validPayload = {
   explanation: 'The description reports repeated unwanted following and waiting near a regular location.',
   needsHumanReview: true,
   reviewReason: 'Repeated behaviour and elevated severity should be checked by a reviewer.',
+  safetySummary: 'Repeated following is a concern and a reviewer should check the report.',
+  recommendedActions: [
+    { title: 'Move to a safer place', detail: 'Choose a populated place if you feel unsafe and can move without increasing risk.', priority: 'now' },
+    { title: 'Tell someone you trust', detail: 'Share the situation with a trusted person if it feels safe.', priority: 'soon' },
+  ],
 };
 
 function successfulResponse(payload = validPayload) {
@@ -77,7 +82,7 @@ test('calls Gemini with the configured model and returns a validated advisory re
   const result = await classifyIncident(
     { description: 'A person repeatedly followed me after class.', categoryHint: 'Stalking', language: 'en' },
     {
-      env: { GEMINI_API_KEY: 'test-key', GEMINI_MODEL: 'gemini-test-flash', GEMINI_FALLBACK_MODEL: '' },
+      env: { GEMINI_API_KEY: 'test-key', GEMINI_CLASSIFICATION_MODEL: 'gemini-test-flash', GEMINI_FALLBACK_MODEL: '' },
       fetchImpl: async (url, options) => {
         requestedUrl = String(url);
         requestedHeaders = options.headers;
@@ -99,7 +104,7 @@ test('uses the configured fallback model when the primary model is unavailable',
     {
       env: {
         GEMINI_API_KEY: 'test-key',
-        GEMINI_MODEL: 'gemini-primary',
+        GEMINI_CLASSIFICATION_MODEL: 'gemini-primary',
         GEMINI_FALLBACK_MODEL: 'gemini-fallback',
       },
       fetchImpl: async (url) => {
@@ -115,3 +120,64 @@ test('uses the configured fallback model when the primary model is unavailable',
   assert.match(requestedModels[1], /gemini-fallback/);
   assert.equal(result.fallbackUsed, true);
 });
+
+
+test('uses the low-latency primary model and a distinct fallback by default', () => {
+  const config = getIncidentClassifierConfig({});
+  assert.equal(config.model, 'gemini-3.5-flash-lite');
+  assert.equal(config.fallbackModel, 'gemini-3.8-flash');
+});
+
+test('retries the fallback model when the primary request times out', async () => {
+  const requestedModels = [];
+  const result = await classifyIncident(
+    { description: 'A person repeatedly followed me after class on several different days.' },
+    {
+      env: {
+        GEMINI_API_KEY: 'test-key',
+        GEMINI_CLASSIFICATION_MODEL: 'gemini-primary',
+        GEMINI_FALLBACK_MODEL: 'gemini-fallback',
+      },
+      fetchImpl: async (url) => {
+        requestedModels.push(String(url));
+        if (String(url).includes('gemini-primary')) {
+          const timeout = new Error('request timed out');
+          timeout.name = 'TimeoutError';
+          throw timeout;
+        }
+        return successfulResponse();
+      },
+    },
+  );
+  assert.equal(requestedModels.length, 2);
+  assert.match(requestedModels[0], /gemini-primary/);
+  assert.match(requestedModels[1], /gemini-fallback/);
+  assert.equal(result.fallbackUsed, true);
+});
+
+test('sends Gemini a strict response schema for classification and next-step actions', async () => {
+  let body;
+  await classifyIncident(
+    { description: 'A driver changed the route and would not stop when I asked.' },
+    {
+      env: {
+        GEMINI_API_KEY: 'test-key',
+        GEMINI_CLASSIFICATION_MODEL: 'gemini-test-flash',
+        GEMINI_FALLBACK_MODEL: '',
+      },
+      fetchImpl: async (_url, options) => {
+        body = JSON.parse(options.body);
+        return successfulResponse();
+      },
+    },
+  );
+  assert.equal(body.generationConfig.responseMimeType, 'application/json');
+  assert.ok(body.generationConfig.responseSchema.properties.recommendedActions);
+  assert.equal(body.generationConfig.temperature, 0.1);
+});
+
+test('rejects classification responses without a usable safety plan', () => {
+  const missingPlan = { ...validPayload, recommendedActions: [] };
+  assert.throws(() => parseClassificationResponse(JSON.stringify(missingPlan)), /invalid number of recommended actions/i);
+});
+

@@ -7,7 +7,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { makeId, makeReportCode, ok, fail, cleanText, logActivity, createNotification, formatStatus } from '../utils.js';
 import { MAP_SCHEMA, parseCell, storeCell } from '../services/risk-map.js';
-import { INCIDENT_CATEGORIES, classifyIncident, normalizeIncidentDescription } from '../services/incident-classifier.js';
+import { INCIDENT_CATEGORIES, buildFallbackActionPlan, classifyIncident, normalizeIncidentDescription } from '../services/incident-classifier.js';
 
 db.exec(MAP_SCHEMA);
 const router = Router();
@@ -37,7 +37,8 @@ const reportColumns = `
   id, category, user_category_hint, area_label, created_at, status, is_anonymous, description, occurred_at,
   predicted_category, predicted_severity, ai_confidence_band, ai_explanation, ai_model, ai_status,
   ai_needs_review, ai_review_status, ai_review_reason, ai_reviewed_category, ai_reviewed_severity,
-  ai_review_note, ai_reviewed_at, duplicate_of_report_id, moderation_flag, moderation_reason
+  ai_review_note, ai_reviewed_at, duplicate_of_report_id, moderation_flag, moderation_reason,
+  ai_safety_summary, ai_recommended_actions_json, ai_action_plan_status
 `;
 
 const mapReport = (row) => ({
@@ -55,6 +56,9 @@ const mapReport = (row) => ({
   predictedSeverity: row.predicted_severity || null,
   confidenceBand: row.ai_confidence_band || null,
   aiExplanation: row.ai_explanation || null,
+  safetySummary: row.ai_safety_summary || null,
+  recommendedActions: parseRecommendedActions(row.ai_recommended_actions_json),
+  actionPlanStatus: row.ai_action_plan_status || 'fallback',
   aiModel: row.ai_model || null,
   classificationStatus: row.ai_status || 'unavailable',
   needsReview: Boolean(row.ai_needs_review),
@@ -68,6 +72,22 @@ const mapReport = (row) => ({
   moderationFlag: Boolean(row.moderation_flag),
   moderationReason: row.moderation_reason || null,
 });
+
+function parseRecommendedActions(value) {
+  try {
+    const parsed = JSON.parse(String(value || '[]'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && typeof item.title === 'string' && typeof item.detail === 'string')
+      .slice(0, 4)
+      .map((item) => ({
+        title: item.title.slice(0, 90),
+        detail: item.detail.slice(0, 260),
+        priority: ['now', 'soon', 'optional'].includes(item.priority) ? item.priority : 'soon',
+      }));
+  } catch {
+    return [];
+  }
+}
 
 function hashDescription(description) {
   const normalized = normalizeIncidentDescription(description).toLocaleLowerCase().replace(/\s+/g, ' ');
@@ -135,8 +155,24 @@ router.post('/', reportLimiter, (req, res, next) => {
     } catch (error) {
       // A report must not be lost because an external AI provider is unavailable.
       // It is saved as unclassified and clearly queued for administrator review.
-      console.warn('[SafeVoice classification] AI unavailable:', String(error?.code || 'CLASSIFIER_ERROR'));
+      console.warn('[SafeVoice classification] AI unavailable:', JSON.stringify({
+        code: String(error?.code || 'CLASSIFIER_ERROR'),
+        status: Number(error?.status) || null,
+        providerStatus: Number(error?.providerStatus) || null,
+        primaryErrorCode: String(error?.primaryErrorCode || ''),
+      }));
     }
+
+    const actionPlan = classification?.recommendedActions?.length
+      ? {
+          safetySummary: classification.safetySummary,
+          recommendedActions: classification.recommendedActions,
+          status: 'ai',
+        }
+      : {
+          ...buildFallbackActionPlan(language),
+          status: 'fallback',
+        };
 
     const descriptionHash = hashDescription(description);
     const duplicate = db.prepare(`SELECT id FROM incident_reports
@@ -162,8 +198,8 @@ router.post('/', reportLimiter, (req, res, next) => {
         id, owner_user_id, is_anonymous, category, user_category_hint, description, occurred_at, area_label,
         predicted_category, predicted_severity, ai_confidence_band, ai_explanation, ai_model, ai_status,
         ai_needs_review, ai_review_status, ai_review_reason, description_hash, duplicate_of_report_id,
-        moderation_flag, moderation_reason
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`)
+        moderation_flag, moderation_reason, ai_safety_summary, ai_recommended_actions_json, ai_action_plan_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(
           id, req.user.id, anonymous ? 1 : 0, category, categoryHint || null, description,
           occurredAt || null, area || null, predictedCategory, predictedSeverity,
@@ -172,6 +208,9 @@ router.post('/', reportLimiter, (req, res, next) => {
           classification?.model || null, classificationStatus, needsReview ? 1 : 0,
           reviewReasons.join(' '), descriptionHash, duplicate?.id || null, moderationFlag ? 1 : 0,
           moderationReason || null,
+          actionPlan.safetySummary,
+          JSON.stringify(actionPlan.recommendedActions),
+          actionPlan.status,
         );
       storeCell(db, id, mapCell);
       const addMedia = db.prepare(`INSERT INTO report_media (id, report_id, storage_path, original_name, media_type, size_bytes)

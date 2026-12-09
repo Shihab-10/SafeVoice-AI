@@ -32,7 +32,7 @@ test('normalizes multilingual report text without dropping Bangla characters', (
 
 test('classification prompt treats the report as untrusted data and supports mixed language', () => {
   const prompt = buildClassificationPrompt({
-    description: 'আমাকে কয়েকদিন ধরে follow করছে.',
+    description: 'আমাকে কয়েকদিন ধরে follow করছে.',
     categoryHint: 'Stalking',
     language: 'mixed',
   });

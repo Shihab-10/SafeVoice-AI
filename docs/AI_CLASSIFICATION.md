@@ -57,9 +57,9 @@ Set these on the backend host (Render Environment) or in the server's local envi
 
 - `GEMINI_API_KEY` — required; keep it server-side and never use a `VITE_` prefix.
 - `GEMINI_CLASSIFICATION_MODEL` — classification primary model; defaults to `gemini-3.5-flash-lite` for lower latency.
-- `GEMINI_FALLBACK_MODEL` — fallback model; defaults to `gemini-3.8-flash` (or a distinct legacy `GEMINI_MODEL`) when the primary model times out, is unavailable, hits quota, or returns invalid structured output.
+- `GEMINI_FALLBACK_MODEL` — fallback model; defaults to `gemini-3.5-flash` when the primary model times out, is unavailable, hits quota, or returns invalid structured output.
 - `GEMINI_REQUEST_TIMEOUT_MS` — optional request timeout; defaults to 18,000 ms.
-- `GEMINI_MODEL` — retained as a legacy model setting and can be used as the fallback when it differs from the classification primary model.
+- `GEMINI_MODEL` — retained for other legacy application features; incident classification uses its dedicated primary and fallback settings.
 
 Run `npm run ai:check` from the project root to verify that the backend environment has a Gemini key and can complete a real test classification. The diagnostic never prints the API key. A key configured only in Render is not available to a separate local backend process; add the key to the local project-root `.env` when testing localhost.
 
